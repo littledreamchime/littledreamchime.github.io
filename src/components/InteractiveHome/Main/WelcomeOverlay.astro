@@ -1,8 +1,5 @@
 ---
-import ScrollArrowIcon from "../../icons/ScrollArrowIcon.astro";
-import { ANIMATION_TIMES } from "../../../config";
 import '../../../styles/zIndex.css';
-const headerShow=`${ANIMATION_TIMES.HEADER_SHOW}ms`;
 import { getCollection } from 'astro:content';
 
 const allDevlogs = await getCollection('devlog');
@@ -18,6 +15,7 @@ const autoPreloadBlogUrls = allBlogs.map(post => {
 });
 const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
 ---
+
 <script is:inline>
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('introSeen') === 'true') {
         document.documentElement.classList.add('hide-welcome');
@@ -27,340 +25,1224 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
     window.__AUTO_PRELOAD_URLS__ = allPreloadUrls;
 </script>
 
-<div id="welcome-overlay" class="welcome-overlay">
-    <!-- 赛博网格背景 -->
-    <div class="cyber-grid"></div>
+<div id="welcome-root" class="welcome-root">
+    <!-- Masked Atmospheric Veil (torn open radially by prismatic shatter) -->
+    <div id="welcome-overlay" class="welcome-overlay">
+        <div class="welcome-backdrop"></div>
+        <div class="whisper-halo"></div>
 
-    <!-- 核心内容区 -->
-    <div class="content-wrapper">
-        <!-- 标题区 -->
-        <div class="header-section">
-            <h1 id="type-title" data-text="HELLO! WELCOME!"></h1>
-        </div>
-
-        <!-- 加载动画区 (转圈 + 无限进度条) -->
-        <div id="loading-ui" class="loading-ui">
-            <div class="spinner-ring"></div>
-            <div class="progress-track">
-                <div class="progress-glow"></div>
+        <div id="welcome-minimal-content" class="minimal-content">
+            <div id="welcome-ring-anchor" class="minimal-ring-slot anim-in"></div>
+            <div id="welcome-filament-wrap" class="minimal-filament-wrap anim-in-d1">
+                <div id="welcome-filament" class="minimal-filament"></div>
             </div>
-        </div>
-
-        <!-- 终端日志区 -->
-        <div class="terminal-logs">
-            <p id="type-subtitle" class="subtitle"></p>
+            <div id="welcome-word" class="minimal-word anim-in-d2">WELCOME</div>
         </div>
     </div>
 
-    <!--Scroll arrow -->
-    <ScrollArrowIcon id="scroll-arrow" width="48" class="welcome-arrow" /> 
+    <!-- Unmasked Prismatic Crystal FX Layer (sits above radial veil mask) -->
+    <canvas id="welcome-fx-canvas" class="welcome-fx-canvas"></canvas>
+
+    <!-- Persistent GPU-Scaled Live Percentage Inside the Ring -->
+    <div id="welcome-live-counter" class="live-counter-layer" aria-live="polite">
+        <span id="welcome-live-num">00</span><span class="live-counter-unit">%</span>
+    </div>
 </div>
 
-<style define:vars={{headerShow}}>
-    :global(html.hide-welcome) .welcome-overlay {
+<style>
+    :global(html.hide-welcome) .welcome-root {
         display: none !important;
     }
 
+    .welcome-root {
+        position: fixed;
+        inset: 0;
+        z-index: var(--z-welcome);
+        pointer-events: auto;
+        user-select: none;
+        overflow: hidden;
+    }
+
+    .welcome-root.passing-through {
+        pointer-events: none;
+    }
+
     /* =========================================
-       Main Overlay (Holographic Terminal)
+       Pure Minimal Halo Overlay (极致光环)
     ========================================= */
     .welcome-overlay {
-        display: flex;
         position: fixed;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        inset: 0; 
-		z-index: var(--z-welcome);
-        
-        /* 深邃的暗紫黑渐变底色 */
-        background: radial-gradient(circle at center, rgba(30, 15, 45, 0.9) 0%, rgba(5, 2, 10, 1) 100%);
-        backdrop-filter: blur(30px) saturate(150%);
-        -webkit-backdrop-filter: blur(30px) saturate(150%);
-        color: #e2d8ee;
-        
-        transition: transform var(--headerShow) cubic-bezier(0.7, 0, 0.3, 1), 
-                    opacity var(--headerShow) ease-in-out;
-    }
-    
-    .welcome-overlay.dismissed {
-        opacity: 0;
-        pointer-events: none;
-        transform: translateY(-100vh);
-    }
-
-    /* 极弱的背景网格，增加科技感 */
-    .cyber-grid {
-        position: absolute;
         inset: 0;
-        background: 
-            linear-gradient(rgba(139, 92, 246, 0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(139, 92, 246, 0.03) 1px, transparent 1px);
-        background-size: 40px 40px;
-        pointer-events: none;
-        z-index: 0;
-    }
-
-    /* =========================================
-       Content Layout
-    ========================================= */
-    .content-wrapper {
-        position: relative;
         z-index: 1;
         display: flex;
         flex-direction: column;
+        justify-content: center;
         align-items: center;
-        width: 100%;
-        max-width: 600px;
-        padding: 2rem;
-        transform: translateY(-2rem);
+        color: #ede9fe;
+        overflow: hidden;
+        will-change: mask-image, -webkit-mask-image, opacity;
+        transition: opacity 0.45s ease;
     }
 
-    /* Title */
-    .header-section {
-        margin-bottom: 2rem;
-        text-align: center;
-    }
-    h1 {
-        margin: 0;
-        font-family: 'Inter', ui-monospace, SFMono-Regular, monospace;
-        font-size: clamp(1.8rem, 4vw, 3.5rem);
-        font-weight: 700;
-        letter-spacing: 0.15em;
-        color: #f3e8ff;
-        text-shadow: 0 0 20px rgba(167, 139, 250, 0.6);
+    .welcome-backdrop {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 50%, rgba(36, 17, 58, 0.93) 0%, rgba(5, 2, 10, 0.995) 80%);
+        backdrop-filter: blur(28px) saturate(145%);
+        -webkit-backdrop-filter: blur(28px) saturate(145%);
     }
 
-    /* =========================================
-       Loading UI (Spinner & Progress Bar)
-    ========================================= */
-    .loading-ui {
+    .whisper-halo {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 50%, rgba(167, 139, 250, 0.09) 0%, transparent 48%);
+        pointer-events: none;
+    }
+
+    @keyframes welcomeFadeUp {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .minimal-content {
+        position: relative;
+        z-index: 2;
         display: flex;
         flex-direction: column;
         align-items: center;
-        width: 100%;
-        gap: 1.5rem;
-        margin-bottom: 1.5rem;
-        transition: opacity 0.5s ease, transform 0.5s ease;
-    }
-    .loading-ui.fade-out {
-        opacity: 0;
-        transform: scale(0.95);
-        pointer-events: none;
+        justify-content: center;
+        gap: clamp(18px, 2.6vh, 26px);
     }
 
-    /* 科技感加载环 */
-    .spinner-ring {
-        width: 40px;
-        height: 40px;
-        border: 2px solid rgba(139, 92, 246, 0.1);
-        border-top: 2px solid #a78bfa;
-        border-right: 2px solid #a78bfa;
-        border-radius: 50%;
-        animation: spin 1s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite;
-        box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
-    }
-    @keyframes spin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
+    .minimal-ring-slot {
+        width: clamp(64px, 9vmin, 80px);
+        height: clamp(64px, 9vmin, 80px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
 
-    /* 无限扫描进度条 */
-    .progress-track {
-        width: 80%;
-        max-width: 300px;
-        height: 2px;
-        background: rgba(255, 255, 255, 0.05);
-        border-radius: 2px;
+    .minimal-filament-wrap {
+        width: clamp(160px, 28vw, 240px);
+        height: 1px;
+        background: rgba(255, 255, 255, 0.08);
         position: relative;
         overflow: hidden;
+        transition: opacity 0.14s ease, filter 0.14s ease;
     }
-    .progress-glow {
+
+    .minimal-filament {
         position: absolute;
-        top: 0; left: 0;
-        height: 100%;
-        width: 40%;
-        background: linear-gradient(90deg, transparent, #d8b4fe, #ffffff, transparent);
+        left: 50%;
+        top: 0;
+        transform: translateX(-50%);
+        height: 1px;
+        width: 0%;
+        background: linear-gradient(90deg, transparent, #e9d5ff 28%, #ffffff 50%, #e9d5ff 72%, transparent);
         box-shadow: 0 0 10px #d8b4fe;
-        animation: scan-bar 1.5s linear infinite;
-    }
-    @keyframes scan-bar {
-        0% { transform: translateX(-100%); }
-        100% { transform: translateX(300%); }
     }
 
-    /* =========================================
-       Terminal Logs
-    ========================================= */
-    .terminal-logs {
-        text-align: center;
-        min-height: 4rem; /* 预留高度防止跳动 */
-    }
-    .subtitle {
-        margin: 0;
-        color: #a78bfa;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        letter-spacing: 0.05em;
-        font-size: clamp(0.9rem, 2vw, 1.2rem);
-        line-height: 1.6;
-        text-shadow: 0 0 8px rgba(139, 92, 246, 0.3);
+    .minimal-word {
+        font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: clamp(12px, 1.4vw, 14px);
+        font-weight: 400;
+        letter-spacing: 0.56em;
+        padding-left: 0.56em;
+        color: rgba(237, 233, 254, 0.88);
+        text-transform: uppercase;
+        text-shadow: 0 0 16px rgba(167, 139, 250, 0.45);
+        transition: opacity 0.14s ease, filter 0.14s ease;
     }
 
-    /* 打字机光标 */
-    .typing-cursor::after {
-        content: '█'; 
-        margin-left: 4px;
-        color: #d8b4fe; 
-        animation: cursorBlink 0.8s step-end infinite;
-        text-shadow: 0 0 8px #d8b4fe;
-    }
-    @keyframes cursorBlink {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0; }
-    }
-
-    /* =========================================
-       Arrow Wrapper
-    ========================================= */
-    #scroll-arrow.welcome-arrow {
-        /* 初始状态：冻结动画并隐藏 */
-        animation-play-state: paused;
-        opacity: 0;
-        visibility: hidden;
+    .outer-dissolved {
+        opacity: 0 !important;
+        filter: blur(2px);
         pointer-events: none;
     }
-    
-    #scroll-arrow.welcome-arrow.visible {
-        /* 触发状态：恢复动画播放 */
-        animation-play-state: running;
-        visibility: visible;
-        pointer-events: auto;
+
+    .anim-in {
+        animation: welcomeFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .anim-in-d1 {
+        animation: welcomeFadeUp 0.45s 0.06s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .anim-in-d2 {
+        animation: welcomeFadeUp 0.45s 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
-    /* Mobile Tweaks */
-    @media (max-width: 400px){
-        .content-wrapper { padding: 1.5rem; }
-        .progress-track { width: 100%; }
-    } 
+    /* =========================================
+       Unmasked Canvas & GPU-Scaled Live Counter
+    ========================================= */
+    .welcome-fx-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+        pointer-events: none;
+        display: block;
+    }
+
+    .live-counter-layer {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 3;
+        pointer-events: none;
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        transform-origin: center center;
+        will-change: transform, opacity, filter;
+        font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-weight: 200;
+        font-size: 44px;
+        line-height: 1;
+        letter-spacing: 0.08em;
+        padding-left: 0.08em;
+        color: #f5f3ff;
+        font-variant-numeric: tabular-nums;
+        text-shadow: 0 0 16px rgba(216, 180, 254, 0.6);
+        opacity: 0;
+    }
+
+    .live-counter-unit {
+        font-size: 16px;
+        font-weight: 300;
+        opacity: 0.68;
+        margin-left: 2px;
+        letter-spacing: 0;
+    }
 </style>
 
-<script >
+<script>
     import { isWelcomeDismissed } from "../../../store";
     import { preloadAssets } from "../../../utils/assets";
-    document.addEventListener('astro:page-load', () => {
 
+    interface SiphonParticle {
+        x: number;
+        y: number;
+        r0: number;
+        a0: number;
+        swirl: number;
+        size: number;
+        trailWeight: number;
+        color: string;
+        delay: number;
+        duration: number;
+        trail: Array<{ x: number; y: number }>;
+        absorbed: boolean;
+        dead: boolean;
+    }
+
+    interface ArcPiece {
+        cx: number;
+        cy: number;
+        ox: number;
+        oy: number;
+        r: number;
+        startA: number;
+        span: number;
+        rot: number;
+        vx: number;
+        vy: number;
+        vRot: number;
+        width: number;
+        color: string;
+        life: number;
+        decay: number;
+    }
+
+    interface Splinter {
+        x: number;
+        y: number;
+        vx: number;
+        vy: number;
+        size: number;
+        color: string;
+        life: number;
+        decay: number;
+        isGlint: boolean;
+        trail: Array<{ x: number; y: number }>;
+    }
+
+    interface Ripple {
+        r: number;
+        maxR: number;
+        width: number;
+        alpha: number;
+        delay: number;
+        color: string;
+    }
+
+    document.addEventListener('astro:page-load', () => {
+        const root = document.getElementById('welcome-root');
         const overlay = document.getElementById('welcome-overlay');
-        const arrowBtn = document.getElementById('scroll-arrow');
-        const titleEl = document.getElementById('type-title');
-        const subtitleEl = document.getElementById('type-subtitle');
-        const loadingUi = document.getElementById('loading-ui'); 
-        
-        let isDismissed = false;
-        let canDismiss = false;
-        
-        if (!overlay || !arrowBtn || !titleEl || !subtitleEl) return;
+        const canvas = document.getElementById('welcome-fx-canvas') as HTMLCanvasElement | null;
+        const ringAnchor = document.getElementById('welcome-ring-anchor');
+        const filamentWrap = document.getElementById('welcome-filament-wrap');
+        const filamentFill = document.getElementById('welcome-filament');
+        const wordEl = document.getElementById('welcome-word');
+        const liveCounter = document.getElementById('welcome-live-counter');
+        const liveNum = document.getElementById('welcome-live-num');
+
+        if (!root || !overlay || !canvas || !ringAnchor || !filamentWrap || !filamentFill || !wordEl || !liveCounter || !liveNum) {
+            return;
+        }
 
         /* =========================================================
            【静默检查核心逻辑】
-           如果用户已经看过开场动画，直接隐藏 Overlay 并调用 preloadAssets()。
-           由于我们在 assets.ts 中移除了拦截，这里每次页面跳转都会执行静默检查。
-           如果有缺失的资源，它会在后台默默下载，完全不会打扰用户。
-           ========================================================= */
-        if (sessionStorage.getItem('introSeen') === 'true' || isWelcomeDismissed.get()===true) {
-            overlay.style.display = 'none';
+           已看过开场动画时，立即隐藏遮罩并在后台执行静默资源检查。
+        ========================================================= */
+        if (sessionStorage.getItem('introSeen') === 'true' || isWelcomeDismissed.get() === true) {
+            root.style.display = 'none';
+            document.documentElement.classList.add('hide-welcome');
             document.body.style.overflow = '';
-            isWelcomeDismissed.set(true);  
-            
-            // 静默触发资源检查与下载
-            preloadAssets(); 
-            return; // 提前返回，后续的打字机动画代码不会执行！
+            isWelcomeDismissed.set(true);
+            preloadAssets();
+            return;
         }
-        
+
+        if (root.dataset.initialized === 'true') return;
+        root.dataset.initialized = 'true';
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
         document.body.style.overflow = 'hidden';
-        const dismissOverlay = () => {
-            if (!canDismiss || isDismissed) return;
-            isDismissed = true;
 
-            sessionStorage.setItem('introSeen', 'true');
-            overlay.classList.add('dismissed');
-            isWelcomeDismissed.set(true);   
-
-            setTimeout(() => {
-                document.body.style.overflow = '';
-                overlay.style.display = 'none'; 
-            }, 1000); 
+        /* =========================================================
+           Prismatic Crystal Configuration (星晶折射)
+        ========================================================= */
+        const CFG = {
+            introMs: 540,
+            siphonMs: 670,
+            minTensionMs: 360,
+            hitStopMs: 95,
+            shatterMs: 920,
+            segCount: 16,
+            palette: ['#ffffff', '#f5d0fe', '#bae6fd', '#d8b4fe', '#e879f9'],
+            ringRgb: [216, 180, 254] as [number, number, number],
+            glowRgb: [192, 132, 252] as [number, number, number],
+            headRgb: [255, 255, 255] as [number, number, number],
         };
 
-        /*Type Writer*/
-        function typeWriter(element: HTMLElement | null, text: string, baseSpeed: number, onComplete?: () => void) {
-            if (!element) return;
-            element.classList.add('typing-cursor'); 
+        const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+        const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+        const damp = (cur: number, target: number, lambda: number, dt: number) =>
+            lerp(cur, target, 1 - Math.exp(-lambda * dt));
+        const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+        const easeInCubic = (t: number) => t * t * t;
+        const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        const easeOutQuint = (t: number) => 1 - Math.pow(1 - t, 5);
+        const easeOutExpo = (t: number) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t));
+        const easeOutBack = (t: number, s = 0.55) => 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
 
-            let i = 0;
-            function type() {
-                if(!element) return;
-                if (i < text.length) {
-                    const char = text.charAt(i); 
-                    i++; 
+        let viewW = window.innerWidth;
+        let viewH = window.innerHeight;
+        let rafId = 0;
 
-                    if (char === '^') {
-                        element.innerHTML += '<br>'; 
-                        setTimeout(type, 1000);
-                        return;
+        const resizeCanvas = () => {
+            viewW = window.innerWidth;
+            viewH = window.innerHeight;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.max(1, Math.floor(viewW * dpr));
+            canvas.height = Math.max(1, Math.floor(viewH * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const cleanup = () => {
+            if (rafId) cancelAnimationFrame(rafId);
+            window.removeEventListener('resize', resizeCanvas);
+            root.style.display = 'none';
+            document.documentElement.classList.add('hide-welcome');
+            document.body.style.overflow = '';
+            sessionStorage.setItem('introSeen', 'true');
+            isWelcomeDismissed.set(true);
+        };
+
+        // Reduced-motion accessibility fallback
+        const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (prefersReducedMotion) {
+            liveCounter.style.opacity = '1';
+            liveCounter.style.left = '50%';
+            liveCounter.style.top = '50%';
+            liveCounter.style.transform = 'translate(-50%, -50%) scale(0.5)';
+            preloadAssets((pct) => {
+                const p = Math.round(pct);
+                liveNum.textContent = String(p).padStart(2, '0');
+                filamentFill.style.width = `${p}%`;
+            }).then(() => {
+                liveNum.textContent = '100';
+                filamentFill.style.width = '100%';
+                sessionStorage.setItem('introSeen', 'true');
+                isWelcomeDismissed.set(true);
+                overlay.style.opacity = '0';
+                liveCounter.style.opacity = '0';
+                setTimeout(cleanup, 460);
+            });
+            return;
+        }
+
+        /* =========================================================
+           Real Preload Progress Bridge
+        ========================================================= */
+        let realProgress = 0;
+        let isLoaded = false;
+
+        preloadAssets((pct) => {
+            realProgress = Math.max(realProgress, Math.min(100, pct));
+        }).then(() => {
+            realProgress = 100;
+            isLoaded = true;
+        });
+
+        /* =========================================================
+           Geometry & Sampling Helpers
+        ========================================================= */
+        const getAnchorMetrics = () => {
+            const rect = ringAnchor.getBoundingClientRect();
+            const minDim = Math.min(viewW, viewH);
+            const startR = Math.max(28, Math.min(38, rect.width * 0.48));
+            const peakR = Math.max(70, Math.min(118, minDim * 0.145));
+            const numScaleStart = Math.max(0.32, Math.min(0.42, startR / 82));
+            const numScalePeak = Math.max(0.62, Math.min(0.92, peakR / 118 * 0.88));
+            return {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+                startR,
+                peakR,
+                numScaleStart,
+                numScalePeak,
+            };
+        };
+
+        const setCounterVisual = (x: number, y: number, scale: number, opacity: number) => {
+            liveCounter.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(4)})`;
+            liveCounter.style.opacity = opacity.toFixed(3);
+        };
+
+        const applyOverlayRadialMask = (holeRadiusPx: number, featherPx: number) => {
+            const inner = Math.max(0, holeRadiusPx - featherPx);
+            const outer = Math.max(inner + 1, holeRadiusPx + featherPx * 0.35);
+            const grad = `radial-gradient(circle at 50% 50%, transparent ${inner.toFixed(1)}px, rgba(0, 0, 0, 1) ${outer.toFixed(1)}px)`;
+            overlay.style.maskImage = grad;
+            overlay.style.webkitMaskImage = grad;
+        };
+
+        // Sample ONLY outer WELCOME text & light filament (center percentage stays alive & scales up!)
+        const sampleOuterElements = (ringCx: number, ringCy: number): SiphonParticle[] => {
+            const w = Math.max(1, Math.round(viewW));
+            const h = Math.max(1, Math.round(viewH));
+            const off = document.createElement('canvas');
+            off.width = w;
+            off.height = h;
+            const octx = off.getContext('2d', { willReadFrequently: true });
+            if (!octx) return [];
+
+            const rText = wordEl.getBoundingClientRect();
+            const cs = getComputedStyle(wordEl);
+            const text = (wordEl.textContent || '').trim();
+            if (text && rText.width > 1) {
+                octx.save();
+                octx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                octx.fillStyle = '#f5f3ff';
+                octx.textBaseline = 'middle';
+                const ls = parseFloat(cs.letterSpacing) || 0;
+                let tw = 0;
+                for (let i = 0; i < text.length; i++) {
+                    tw += octx.measureText(text[i]).width + (i < text.length - 1 ? ls : 0);
+                }
+                let x = rText.left + (rText.width - tw) / 2;
+                const cy = rText.top + rText.height / 2;
+                for (let i = 0; i < text.length; i++) {
+                    octx.fillText(text[i], x, cy);
+                    x += octx.measureText(text[i]).width + ls;
+                }
+                octx.restore();
+            }
+
+            const rBar = filamentWrap.getBoundingClientRect();
+            if (rBar.width > 1) {
+                octx.fillStyle = '#e9d5ff';
+                octx.fillRect(rBar.left, rBar.top - 0.5, rBar.width, 3);
+            }
+
+            // Scan only the bounding box around the outer elements for instant performance on 4K displays
+            const scanTop = Math.max(0, Math.floor(Math.min(rBar.top, rText.top) - 8));
+            const scanBot = Math.min(h, Math.ceil(Math.max(rBar.bottom, rText.bottom) + 8));
+            const scanLeft = Math.max(0, Math.floor(Math.min(rBar.left, rText.left) - 8));
+            const scanRight = Math.min(w, Math.ceil(Math.max(rBar.right, rText.right) + 8));
+            const scanW = Math.max(1, scanRight - scanLeft);
+            const scanH = Math.max(1, scanBot - scanTop);
+
+            const data = octx.getImageData(scanLeft, scanTop, scanW, scanH).data;
+            const pts: Array<{ x: number; y: number }> = [];
+            for (let y = 0; y < scanH; y += 2) {
+                for (let x = 0; x < scanW; x += 2) {
+                    if (data[(y * scanW + x) * 4 + 3] > 55) {
+                        pts.push({ x: scanLeft + x, y: scanTop + y });
                     }
-                    if(char==='~') {
-                        element.innerHTML += '<br>'; 
-                        setTimeout(type, 10);
-                        return;
-                    }
-
-                    element.innerHTML += char;
-                    const randomDelay = baseSpeed + Math.random() * 50; 
-                    setTimeout(type, randomDelay);
-                } else {
-                    element.classList.remove('typing-cursor'); 
-                    if (onComplete) onComplete(); 
                 }
             }
-            type();
-        }
-        
-        setTimeout(() => {
-            const titleText = titleEl.getAttribute('data-text') || 'HELLO! WELCOME';
-            
-            typeWriter(titleEl, titleText, 3, () => {
-                
-                typeWriter(subtitleEl, "> Loading core resources...", 3, () => {
-                    if(subtitleEl) subtitleEl.classList.add('typing-cursor'); 
-                    
-                    // 首次访问：带动画的加载
-                    preloadAssets().then(() => {
-                        if(loadingUi) loadingUi.classList.add('fade-out');
-                        
-                        if(subtitleEl) subtitleEl.classList.remove('typing-cursor'); 
-                        typeWriter(subtitleEl, "^> Loading Successfully.^> Scroll to access system.", 3, () => {
-                            
-                            if(subtitleEl) subtitleEl.classList.add('typing-cursor'); 
-                            canDismiss = true;
-                            if(arrowBtn) arrowBtn.classList.add('visible');
-                        });
-                    });
-                });
-            });
-        }, 500);
 
-        /*Event Listener*/
-        arrowBtn.addEventListener('click', dismissOverlay);
-        window.addEventListener('wheel', (e) => {
-            if (e.deltaY > 0) dismissOverlay();
-        });
-        let touchStartY = 0;
-        window.addEventListener('touchstart', (e) => {
-            touchStartY = e.touches[0].clientY;
-        });
-        window.addEventListener('touchmove', (e) => {
-            let currentY = e.touches[0].clientY;
-            if (touchStartY - currentY > 50) dismissOverlay();
-        });
+            const maxCount = viewW < 640 ? 220 : 320;
+            const chosen =
+                pts.length <= maxCount
+                    ? pts
+                    : Array.from({ length: maxCount }, (_, i) => pts[Math.floor((i * pts.length) / maxCount)]);
+
+            const maxRefDist = Math.max(240, Math.min(w, h) * 0.42);
+            return chosen.map((pt, i) => {
+                const dx = pt.x - ringCx;
+                const dy = pt.y - ringCy;
+                const dist = Math.hypot(dx, dy);
+                const a0 = Math.atan2(dy, dx);
+                const roll = Math.random();
+                const size =
+                    roll < 0.2
+                        ? 2.4 + Math.random() * 1.15
+                        : roll < 0.58
+                          ? 1.4 + Math.random() * 0.85
+                          : 0.75 + Math.random() * 0.6;
+                const trailWeight = roll < 0.2 ? 1.0 : roll < 0.58 ? 0.78 : 0.52;
+                const normDist = clamp01(dist / maxRefDist);
+
+                return {
+                    x: pt.x,
+                    y: pt.y,
+                    r0: Math.max(14, dist),
+                    a0,
+                    swirl: 1.25 + Math.random() * 1.05,
+                    size,
+                    trailWeight,
+                    color: CFG.palette[i % CFG.palette.length],
+                    delay: normDist * 0.22 + Math.random() * 0.1,
+                    duration: 0.48 + Math.random() * 0.18,
+                    trail: [],
+                    absorbed: false,
+                    dead: false,
+                };
+            });
+        };
+
+        const spawnNumberStardust = (cx: number, cy: number, scale: number, speedMul: number): Splinter[] => {
+            const out: Splinter[] = [];
+            const off = document.createElement('canvas');
+            off.width = 220;
+            off.height = 90;
+            const octx = off.getContext('2d', { willReadFrequently: true });
+            if (!octx) return out;
+
+            const fontSize = Math.round(44 * scale);
+            octx.font = `200 ${fontSize}px Inter, system-ui, sans-serif`;
+            octx.fillStyle = '#ffffff';
+            octx.textAlign = 'center';
+            octx.textBaseline = 'middle';
+            octx.fillText('100%', 110, 45);
+
+            const data = octx.getImageData(0, 0, 220, 90).data;
+            for (let y = 0; y < 90; y += 3) {
+                for (let x = 0; x < 220; x += 3) {
+                    if (data[(y * 220 + x) * 4 + 3] > 60) {
+                        const px = cx + (x - 110);
+                        const py = cy + (y - 45);
+                        const a = Math.atan2(py - cy, px - cx) + (Math.random() - 0.5) * 0.45;
+                        const spd = (130 + Math.random() * 290) * speedMul;
+                        out.push({
+                            x: px,
+                            y: py,
+                            vx: Math.cos(a) * spd,
+                            vy: Math.sin(a) * spd,
+                            size: 1.05 + Math.random() * 1.45,
+                            color: CFG.palette[out.length % CFG.palette.length],
+                            life: 1.0,
+                            decay: 1.4 + Math.random() * 0.85,
+                            isGlint: out.length % 4 === 0,
+                            trail: [],
+                        });
+                    }
+                }
+            }
+            return out;
+        };
+
+        /* =========================================================
+           Rendering Primitives (Toroidal Bloom + Comet + Prism Crystal)
+        ========================================================= */
+        const drawOpticalRingBloom = (
+            cx: number,
+            cy: number,
+            r: number,
+            glowLevel: number,
+            criticalLevel: number
+        ) => {
+            if (glowLevel <= 0.004 || r <= 2) return;
+            const [gr, gg, gb] = CFG.glowRgb;
+            const outerR = r * (1.75 + glowLevel * 0.25);
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+
+            // Layer 1: Wide silky toroidal halo peaking right along the ring circumference
+            const ringPos = clamp01(r / outerR);
+            const innerZero = Math.max(0, ringPos * 0.42);
+            const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, outerR);
+            halo.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+            halo.addColorStop(innerZero, `rgba(${gr}, ${gg}, ${gb}, ${(0.014 * glowLevel).toFixed(4)})`);
+            halo.addColorStop(Math.max(innerZero + 0.02, ringPos * 0.88), `rgba(${gr}, ${gg}, ${gb}, ${(0.11 * glowLevel).toFixed(4)})`);
+            halo.addColorStop(ringPos, `rgba(225, 196, 255, ${(0.20 * glowLevel).toFixed(4)})`);
+            halo.addColorStop(Math.min(0.96, ringPos + 0.16), `rgba(${gr}, ${gg}, ${gb}, ${(0.075 * glowLevel).toFixed(4)})`);
+            halo.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`);
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Layer 2: Soft tight rim-corona hugging the ring edge
+            const rimInner = Math.max(1, r * 0.86);
+            const rimOuter = r * 1.18;
+            const rimMid = clamp01((r - rimInner) / (rimOuter - rimInner));
+            const rim = ctx.createRadialGradient(cx, cy, rimInner, cx, cy, rimOuter);
+            rim.addColorStop(0, 'rgba(243, 232, 255, 0)');
+            rim.addColorStop(rimMid, `rgba(243, 232, 255, ${(0.16 * Math.pow(glowLevel, 1.35)).toFixed(4)})`);
+            rim.addColorStop(1, 'rgba(192, 132, 252, 0)');
+            ctx.fillStyle = rim;
+            ctx.beginPath();
+            ctx.arc(cx, cy, rimOuter, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Layer 3: Gentle incandescent center caustic only near 100% critical press
+            if (criticalLevel > 0.01) {
+                const cEase = criticalLevel * criticalLevel;
+                const ca = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.35);
+                ca.addColorStop(0, `rgba(255, 255, 255, ${(0.34 * cEase).toFixed(4)})`);
+                ca.addColorStop(0.5, `rgba(233, 213, 255, ${(0.18 * cEase).toFixed(4)})`);
+                ca.addColorStop(1, 'rgba(192, 132, 252, 0)');
+                ctx.fillStyle = ca;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r * 1.35, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        };
+
+        const drawCometArc = (
+            cx: number,
+            cy: number,
+            r: number,
+            headAngle: number,
+            arcLength: number,
+            maxWidth: number,
+            baseRgb: [number, number, number],
+            headRgb: [number, number, number],
+            alpha: number,
+            glow: number
+        ) => {
+            if (alpha <= 0.01) return;
+            const steps = 22;
+            ctx.save();
+            ctx.lineCap = 'round';
+            for (let i = 0; i < steps; i++) {
+                const t0 = i / steps;
+                const t1 = (i + 1) / steps;
+                const a0 = headAngle - arcLength * (1 - t0);
+                const a1 = headAngle - arcLength * (1 - t1);
+                const power = Math.pow(t1, 1.75);
+                const segAlpha = alpha * power;
+                if (segAlpha < 0.01) continue;
+
+                const cr = Math.round(baseRgb[0] + (headRgb[0] - baseRgb[0]) * Math.pow(t1, 2.1));
+                const cg = Math.round(baseRgb[1] + (headRgb[1] - baseRgb[1]) * Math.pow(t1, 2.1));
+                const cb = Math.round(baseRgb[2] + (headRgb[2] - baseRgb[2]) * Math.pow(t1, 2.1));
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, a0, a1);
+                ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${segAlpha.toFixed(3)})`;
+                ctx.lineWidth = Math.max(0.8, maxWidth * (0.25 + 0.75 * power));
+                if (i >= steps - 4 && glow > 0) {
+                    ctx.shadowBlur = glow;
+                    ctx.shadowColor = `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, ${(alpha * 0.9).toFixed(3)})`;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+                ctx.stroke();
+            }
+            const hx = cx + Math.cos(headAngle) * r;
+            const hy = cy + Math.sin(headAngle) * r;
+            ctx.beginPath();
+            ctx.arc(hx, hy, Math.max(1.5, maxWidth * 0.74), 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${headRgb[0]}, ${headRgb[1]}, ${headRgb[2]}, ${Math.min(1, alpha * 1.1).toFixed(3)})`;
+            ctx.shadowBlur = glow * 1.2;
+            ctx.shadowColor = `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, ${alpha.toFixed(3)})`;
+            ctx.fill();
+            ctx.restore();
+        };
+
+        const drawStarGlint = (cx: number, cy: number, size: number, alpha: number, color = '#ffffff') => {
+            if (alpha <= 0.02) return;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = color;
+            for (let k = 0; k < 2; k++) {
+                ctx.rotate(k * Math.PI * 0.5);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, size, Math.max(1, size * 0.08), 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        };
+
+        const drawPrismaticCrystalRing = (
+            cx: number,
+            cy: number,
+            r: number,
+            ringAngle: number,
+            morph: number,
+            tension: number,
+            elapsedMs: number
+        ) => {
+            if (morph <= 0.005) return;
+            const n = CFG.segCount;
+            const step = (Math.PI * 2) / n;
+            const mEase = easeInOutCubic(morph);
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = 0; i < n; i++) {
+                const gap = (0.02 + tension * 0.062) * mEase;
+                const a0 = ringAngle + i * step + gap * 0.5;
+                const a1 = ringAngle + (i + 1) * step - gap * 0.5;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, a0, a1);
+                ctx.globalAlpha = mEase;
+                ctx.strokeStyle = CFG.palette[i % CFG.palette.length];
+                ctx.lineWidth = lerp(2.1, 2.7 + tension * 1.8, mEase);
+                ctx.shadowBlur = 16 * mEase;
+                ctx.shadowColor = i % 3 === 0 ? '#bae6fd' : '#e879f9';
+                ctx.stroke();
+
+                const glintPhase = Math.sin(elapsedMs * 0.011 + i * 1.3);
+                if (glintPhase > 0.72 && mEase > 0.35) {
+                    const ma = (a0 + a1) * 0.5;
+                    drawStarGlint(
+                        cx + Math.cos(ma) * r,
+                        cy + Math.sin(ma) * r,
+                        8 + tension * 8,
+                        (glintPhase - 0.72) * 3.0 * mEase,
+                        '#ffffff'
+                    );
+                }
+            }
+            ctx.restore();
+        };
+
+        const spawnPrismaticShatter = (cx: number, cy: number, r: number, ringAngle: number, numScale: number) => {
+            const diag = Math.hypot(viewW, viewH) * 0.58;
+            const speedMul = Math.max(0.95, Math.min(1.65, diag / 440));
+            const n = CFG.segCount;
+            const step = (Math.PI * 2) / n;
+
+            const arcPieces: ArcPiece[] = [];
+            for (let i = 0; i < n; i++) {
+                const startA = ringAngle + i * step + 0.04;
+                const span = step - 0.09;
+                const midA = startA + span * 0.5;
+                const radSpd = (220 + Math.random() * 290) * speedMul;
+                const tanSpd = (80 + Math.random() * 115) * speedMul;
+                arcPieces.push({
+                    cx,
+                    cy,
+                    ox: 0,
+                    oy: 0,
+                    r,
+                    startA,
+                    span,
+                    rot: 0,
+                    vx: Math.cos(midA) * radSpd - Math.sin(midA) * tanSpd,
+                    vy: Math.sin(midA) * radSpd + Math.cos(midA) * tanSpd,
+                    vRot: (Math.random() - 0.5) * 6.5,
+                    width: 3.3 + (i % 2) * 1.2,
+                    color: CFG.palette[i % CFG.palette.length],
+                    life: 1.0,
+                    decay: 1.08 + Math.random() * 0.48,
+                });
+            }
+
+            const ripples: Ripple[] = [
+                { r, maxR: diag * 1.2, width: 4.5, alpha: 0.96, delay: 0, color: '#ffffff' },
+                { r: r * 0.92, maxR: diag * 1.04, width: 2.3, alpha: 0.72, delay: 0.04, color: '#bae6fd' },
+                { r: r * 0.86, maxR: diag * 0.88, width: 1.9, alpha: 0.62, delay: 0.09, color: '#e879f9' },
+            ];
+
+            const splinters: Splinter[] = [];
+            const splinterCount = viewW < 640 ? 95 : 135;
+            for (let i = 0; i < splinterCount; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const spd = (210 + Math.random() * 440) * speedMul;
+                splinters.push({
+                    x: cx + Math.cos(a) * r,
+                    y: cy + Math.sin(a) * r,
+                    vx: Math.cos(a) * spd - Math.sin(a) * 65 * speedMul,
+                    vy: Math.sin(a) * spd + Math.cos(a) * 65 * speedMul,
+                    size: 0.9 + Math.random() * 1.6,
+                    color: CFG.palette[i % CFG.palette.length],
+                    life: 1.0,
+                    decay: 1.2 + Math.random() * 0.95,
+                    isGlint: i % 5 === 0,
+                    trail: [],
+                });
+            }
+
+            splinters.push(...spawnNumberStardust(cx, cy, numScale, speedMul));
+            return { arcPieces, splinters, ripples };
+        };
+
+        /* =========================================================
+           Continuous Damped State Machine
+        ========================================================= */
+        const initMetrics = getAnchorMetrics();
+        const fx = {
+            state: 'intro' as 'intro' | 'siphon' | 'tension' | 'hitstop' | 'shatter',
+            totalElapsed: 0,
+            phaseT: 0,
+            tensionT: 0,
+            displayPct: 0,
+
+            ringAngle: -Math.PI * 0.5,
+            ringX: initMetrics.x,
+            ringY: initMetrics.y,
+            ringR: initMetrics.startR,
+            startX: initMetrics.x,
+            startY: initMetrics.y,
+            startR: initMetrics.startR,
+            peakR: initMetrics.peakR,
+            lockR: initMetrics.peakR * 0.76,
+            numScaleStart: initMetrics.numScaleStart,
+            numScalePeak: initMetrics.numScalePeak,
+            curNumScale: initMetrics.numScaleStart,
+
+            charge: 0,
+            glowLevel: 0,
+            criticalGlow: 0,
+            crystalMorph: 0,
+            tensionSmooth: 0,
+            flashAlpha: 0,
+            dismissNotified: false,
+
+            siphonParticles: [] as SiphonParticle[],
+            arcPieces: [] as ArcPiece[],
+            splinters: [] as Splinter[],
+            ripples: [] as Ripple[],
+        };
+
+        let lastNow = performance.now();
+
+        const loop = (now: number) => {
+            if (!document.body.contains(root)) {
+                cleanup();
+                return;
+            }
+
+            const dtMs = Math.min(44, Math.max(1, now - lastNow));
+            const dt = dtMs / 1000;
+            lastNow = now;
+            fx.totalElapsed += dtMs;
+
+            const cx = viewW * 0.5;
+            const cy = viewH * 0.5;
+            const diag = Math.hypot(viewW, viewH) * 0.56;
+            const maskFeather = Math.max(68, Math.min(130, diag * 0.16));
+
+            ctx.clearRect(0, 0, viewW, viewH);
+
+            // Smooth real loading percentage (never falsely hits 100 before real preloadAssets resolves!)
+            const gentleCreep = isLoaded ? 100 : Math.min(92, (1 - Math.exp(-fx.totalElapsed / 1800)) * 92);
+            const targetPct = isLoaded ? 100 : Math.max(realProgress * 0.96, gentleCreep);
+            fx.displayPct = damp(fx.displayPct, targetPct, isLoaded ? 9.0 : 4.2, dt);
+            const shownPct = isLoaded && fx.displayPct > 99.1 ? 100 : Math.min(99, Math.floor(fx.displayPct));
+            liveNum.textContent = String(shownPct).padStart(2, '0');
+
+            /* ---------- STATE 1: BRIEF INTRO SPIN (极致光环) ---------- */
+            if (fx.state === 'intro') {
+                fx.phaseT += dtMs;
+                const m = getAnchorMetrics();
+                fx.ringX = m.x;
+                fx.ringY = m.y;
+                fx.ringR = m.startR;
+                fx.startX = m.x;
+                fx.startY = m.y;
+                fx.startR = m.startR;
+                fx.peakR = m.peakR;
+                fx.numScaleStart = m.numScaleStart;
+                fx.numScalePeak = m.numScalePeak;
+                fx.curNumScale = m.numScaleStart;
+
+                fx.glowLevel = damp(fx.glowLevel, 0.14, 4.0, dt);
+
+                filamentFill.style.width = `${Math.max(16, shownPct)}%`;
+                wordEl.textContent = isLoaded ? 'READY' : 'WELCOME';
+
+                const introFade = clamp01(fx.phaseT / 260);
+                setCounterVisual(fx.ringX, fx.ringY, fx.curNumScale, introFade);
+
+                fx.ringAngle += (4.4 + Math.sin(now * 0.005) * 1.0) * dt;
+                drawOpticalRingBloom(fx.ringX, fx.ringY, fx.ringR, fx.glowLevel, 0);
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.beginPath();
+                ctx.arc(fx.ringX, fx.ringY, fx.ringR, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(216, 180, 254, 0.18)';
+                ctx.lineWidth = 1.25;
+                ctx.stroke();
+                drawCometArc(fx.ringX, fx.ringY, fx.ringR, fx.ringAngle, Math.PI * 1.08, 2.2, CFG.ringRgb, CFG.headRgb, 0.96, 12);
+                drawCometArc(fx.ringX, fx.ringY, fx.ringR, fx.ringAngle + Math.PI, Math.PI * 0.45, 1.35, [167, 139, 250], CFG.headRgb, 0.5, 8);
+                ctx.restore();
+
+                if (fx.phaseT >= CFG.introMs) {
+                    fx.siphonParticles = sampleOuterElements(fx.startX, fx.startY);
+                    filamentWrap.classList.add('outer-dissolved');
+                    wordEl.classList.add('outer-dissolved');
+                    fx.charge = 0;
+                    fx.phaseT = 0;
+                    fx.state = 'siphon';
+                }
+            }
+
+            /* ---------- STATE 2: OUTER PARTICLE SIPHON + GRADUAL GLOW & COUNTER SCALE-UP ---------- */
+            else if (fx.state === 'siphon') {
+                fx.phaseT += dtMs;
+                const p = clamp01(fx.phaseT / CFG.siphonMs);
+
+                const moveE = easeInOutCubic(p);
+                const growE = easeOutCubic(p);
+                fx.ringX = lerp(fx.startX, cx, moveE);
+                fx.ringY = lerp(fx.startY, cy, moveE);
+                fx.ringR = lerp(fx.startR, fx.peakR, growE);
+
+                const targetNumS = lerp(fx.numScaleStart, fx.numScalePeak, easeOutBack(p, 0.55));
+                fx.curNumScale = damp(fx.curNumScale, targetNumS, 14, dt);
+                setCounterVisual(fx.ringX, fx.ringY, fx.curNumScale, 1);
+
+                const targetGlow = 0.14 + easeInOutCubic(p) * 0.22 + fx.charge * 0.18;
+                fx.glowLevel = damp(fx.glowLevel, targetGlow, 5.5, dt);
+
+                const earlyCrystal = clamp01((p - 0.65) / 0.35) * 0.42;
+                fx.crystalMorph = damp(fx.crystalMorph, earlyCrystal, 8.0, dt);
+
+                fx.ringAngle += (5.8 + easeInCubic(p) * 7.2) * dt;
+
+                drawOpticalRingBloom(fx.ringX, fx.ringY, fx.ringR, fx.glowLevel, 0);
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+
+                for (let i = 0; i < fx.siphonParticles.length; i++) {
+                    const pt = fx.siphonParticles[i];
+                    if (pt.dead) continue;
+                    const u = (p - pt.delay) / pt.duration;
+                    if (u <= 0) {
+                        ctx.globalAlpha = 0.9;
+                        ctx.fillStyle = pt.color;
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, pt.size * 0.85, 0, Math.PI * 2);
+                        ctx.fill();
+                        continue;
+                    }
+                    if (u < 1) {
+                        const rPull = u < 0.12 ? -0.04 * Math.sin((u / 0.12) * Math.PI) : easeInCubic((u - 0.12) / 0.88);
+                        const curDist = lerp(pt.r0, fx.ringR, rPull);
+                        const curAngle = pt.a0 + pt.swirl * easeInOutCubic(u);
+                        pt.x = fx.ringX + Math.cos(curAngle) * curDist;
+                        pt.y = fx.ringY + Math.sin(curAngle) * curDist;
+                        pt.trail.push({ x: pt.x, y: pt.y });
+                        const maxT = Math.max(4, Math.round(13 * pt.trailWeight));
+                        if (pt.trail.length > maxT) pt.trail.shift();
+                    } else {
+                        if (!pt.absorbed) {
+                            pt.absorbed = true;
+                            fx.charge = Math.min(1, fx.charge + 0.0055);
+                        }
+                        pt.trail.shift();
+                        pt.trail.shift();
+                        if (pt.trail.length <= 1) {
+                            pt.dead = true;
+                            continue;
+                        }
+                    }
+
+                    if (pt.trail.length > 1) {
+                        for (let j = 1; j < pt.trail.length; j++) {
+                            const frac = j / (pt.trail.length - 1);
+                            ctx.beginPath();
+                            ctx.moveTo(pt.trail[j - 1].x, pt.trail[j - 1].y);
+                            ctx.lineTo(pt.trail[j].x, pt.trail[j].y);
+                            ctx.strokeStyle = pt.color;
+                            ctx.globalAlpha = Math.pow(frac, 1.6) * (pt.absorbed ? 0.55 : 0.78);
+                            ctx.lineWidth = Math.max(0.6, pt.size * (0.2 + 0.85 * frac));
+                            ctx.lineCap = 'round';
+                            ctx.stroke();
+                        }
+                    }
+                    if (!pt.absorbed) {
+                        ctx.globalAlpha = 0.96;
+                        ctx.fillStyle = pt.color;
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                const cometAlpha = 1 - fx.crystalMorph * 0.72;
+                ctx.beginPath();
+                ctx.arc(fx.ringX, fx.ringY, fx.ringR, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(233, 213, 255, ${((0.20 + fx.charge * 0.25) * cometAlpha).toFixed(3)})`;
+                ctx.lineWidth = 1.5 + fx.charge * 0.8;
+                ctx.stroke();
+                drawCometArc(fx.ringX, fx.ringY, fx.ringR, fx.ringAngle, Math.PI * 1.32, 2.5 + fx.charge * 0.9, CFG.ringRgb, CFG.headRgb, cometAlpha, 16);
+                drawCometArc(fx.ringX, fx.ringY, fx.ringR, fx.ringAngle + Math.PI, Math.PI * 0.70, 1.6 + fx.charge * 0.6, [167, 139, 250], CFG.headRgb, cometAlpha * 0.72, 11);
+                ctx.restore();
+
+                drawPrismaticCrystalRing(fx.ringX, fx.ringY, fx.ringR, fx.ringAngle, fx.crystalMorph, 0.08, fx.totalElapsed);
+
+                if (fx.phaseT >= CFG.siphonMs) {
+                    fx.siphonParticles = [];
+                    fx.phaseT = 0;
+                    fx.tensionT = 0;
+                    fx.state = 'tension';
+                }
+            }
+
+            /* ---------- STATE 3: SEAMLESS PRISMATIC TENSION (GATED ON REAL PRELOAD) ---------- */
+            else if (fx.state === 'tension') {
+                fx.phaseT += dtMs;
+                fx.tensionT += dtMs;
+
+                const minP = clamp01(fx.tensionT / CFG.minTensionMs);
+                const loadNorm = clamp01(fx.displayPct / 100);
+                const targetTension = isLoaded ? minP : Math.min(0.92, loadNorm * 0.92);
+
+                fx.tensionSmooth = damp(fx.tensionSmooth, targetTension, isLoaded ? 7.5 : 3.2, dt);
+                fx.crystalMorph = damp(fx.crystalMorph, 1.0, 6.0, dt);
+
+                const targetGlow = 0.48 + fx.tensionSmooth * 0.42;
+                fx.glowLevel = damp(fx.glowLevel, targetGlow, 3.6, dt);
+
+                const targetCrit = clamp01((fx.tensionSmooth - 0.72) / 0.28) * 0.55;
+                fx.criticalGlow = damp(fx.criticalGlow, targetCrit, 4.5, dt);
+
+                const pressTarget = fx.peakR * 0.78;
+                const breath = isLoaded ? 0 : Math.sin(fx.tensionT * 0.007) * 2.2 * fx.crystalMorph;
+                const desiredR = lerp(fx.peakR, pressTarget, easeInOutCubic(fx.tensionSmooth)) + breath;
+                fx.ringR = damp(fx.ringR, desiredR, 8.5, dt);
+                fx.ringX = damp(fx.ringX, cx, 10, dt);
+                fx.ringY = damp(fx.ringY, cy, 10, dt);
+
+                const desiredNumS = fx.numScalePeak * (1 - fx.tensionSmooth * 0.075 + (breath / fx.peakR) * 0.3);
+                fx.curNumScale = damp(fx.curNumScale, desiredNumS, 10, dt);
+
+                const numJitter = fx.tensionSmooth > 0.75 ? (fx.tensionSmooth - 0.75) * (isLoaded ? 2.2 : 0.9) : 0;
+                setCounterVisual(
+                    fx.ringX + (Math.random() - 0.5) * numJitter,
+                    fx.ringY + (Math.random() - 0.5) * numJitter,
+                    fx.curNumScale,
+                    1
+                );
+
+                fx.ringAngle += (7.2 + fx.tensionSmooth * 11.0) * dt;
+
+                const jitterAmt = fx.tensionSmooth > 0.68 ? (fx.tensionSmooth - 0.68) * (isLoaded ? 3.8 : 1.6) : 0;
+                const jx = fx.ringX + (Math.random() - 0.5) * jitterAmt;
+                const jy = fx.ringY + (Math.random() - 0.5) * jitterAmt;
+
+                drawOpticalRingBloom(jx, jy, fx.ringR, fx.glowLevel, fx.criticalGlow);
+
+                const remComet = Math.max(0, 1 - fx.crystalMorph * 1.15);
+                if (remComet > 0.01) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    drawCometArc(jx, jy, fx.ringR, fx.ringAngle, Math.PI * 1.2, 2.4, CFG.ringRgb, CFG.headRgb, remComet, 14);
+                    ctx.restore();
+                }
+
+                drawPrismaticCrystalRing(jx, jy, fx.ringR, fx.ringAngle, fx.crystalMorph, fx.tensionSmooth, fx.totalElapsed);
+
+                if (fx.tensionT >= CFG.minTensionMs && isLoaded && fx.tensionSmooth > 0.76 && shownPct >= 100) {
+                    fx.lockR = fx.ringR * 0.94;
+                    fx.phaseT = 0;
+                    fx.state = 'hitstop';
+                }
+            }
+
+            /* ---------- STATE 4: CRISP HIT-STOP (95ms CRITICAL LOCK) ---------- */
+            else if (fx.state === 'hitstop') {
+                fx.phaseT += dtMs;
+                const hp = clamp01(fx.phaseT / CFG.hitStopMs);
+                const jx = cx + (Math.random() - 0.5) * 3.0;
+                const jy = cy + (Math.random() - 0.5) * 3.0;
+
+                fx.glowLevel = damp(fx.glowLevel, 1.0, 14, dt);
+                fx.criticalGlow = damp(fx.criticalGlow, 1.0, 16, dt);
+                fx.ringR = damp(fx.ringR, fx.lockR, 22, dt);
+
+                setCounterVisual(jx, jy, fx.curNumScale * (0.94 - hp * 0.04), 1);
+
+                drawOpticalRingBloom(jx, jy, fx.ringR, fx.glowLevel, fx.criticalGlow);
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const n = CFG.segCount;
+                const step = (Math.PI * 2) / n;
+                for (let i = 0; i < n; i++) {
+                    const a0 = fx.ringAngle + i * step + 0.065;
+                    const a1 = fx.ringAngle + (i + 1) * step - 0.065;
+                    ctx.beginPath();
+                    ctx.arc(jx, jy, fx.ringR, a0, a1);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = lerp(3.6, 4.8, hp);
+                    ctx.shadowBlur = 24;
+                    ctx.shadowColor = '#bae6fd';
+                    ctx.stroke();
+                }
+                drawStarGlint(jx, jy, fx.ringR * (1.4 + hp * 1.5), 0.75 * hp + 0.15, '#ffffff');
+                ctx.restore();
+
+                if (fx.phaseT >= CFG.hitStopMs) {
+                    const burst = spawnPrismaticShatter(cx, cy, fx.ringR, fx.ringAngle, fx.curNumScale);
+                    fx.arcPieces = burst.arcPieces;
+                    fx.splinters = burst.splinters;
+                    fx.ripples = burst.ripples;
+                    fx.flashAlpha = 0.36;
+                    fx.phaseT = 0;
+                    fx.state = 'shatter';
+                    root.classList.add('passing-through');
+                    setCounterVisual(cx, cy, fx.curNumScale, 0);
+                    sessionStorage.setItem('introSeen', 'true');
+                }
+            }
+
+            /* ---------- STATE 5: PRISMATIC SHATTER + RADIAL VEIL TEAR ---------- */
+            else if (fx.state === 'shatter') {
+                fx.phaseT += dtMs;
+                const bp = clamp01(fx.phaseT / CFG.shatterMs);
+
+                const holeEase = easeOutQuint(clamp01(bp / 0.78));
+                const holeRadius = fx.lockR * 0.75 + holeEase * (diag * 1.2 + maskFeather);
+                applyOverlayRadialMask(holeRadius, maskFeather);
+
+                if (bp > 0.2 && !fx.dismissNotified) {
+                    fx.dismissNotified = true;
+                    isWelcomeDismissed.set(true);
+                }
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+
+                if (fx.flashAlpha > 0.005) {
+                    fx.flashAlpha *= Math.pow(0.008, dt);
+                    const flR = diag * (0.45 + easeOutExpo(bp) * 0.72);
+                    const flG = ctx.createRadialGradient(cx, cy, 0, cx, cy, flR);
+                    flG.addColorStop(0, `rgba(255, 255, 255, ${fx.flashAlpha.toFixed(3)})`);
+                    flG.addColorStop(0.35, `rgba(216, 180, 254, ${(fx.flashAlpha * 0.55).toFixed(3)})`);
+                    flG.addColorStop(1, 'rgba(139, 92, 246, 0)');
+                    ctx.fillStyle = flG;
+                    ctx.fillRect(0, 0, viewW, viewH);
+                }
+
+                for (const rip of fx.ripples) {
+                    const rp = clamp01((bp - rip.delay) / 0.8);
+                    if (rp <= 0 || rp >= 1) continue;
+                    const rNow = rip.r + (rip.maxR - rip.r) * easeOutQuint(rp);
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, rNow, 0, Math.PI * 2);
+                    ctx.strokeStyle = rip.color;
+                    ctx.globalAlpha = rip.alpha * Math.pow(1 - rp, 1.45);
+                    ctx.lineWidth = Math.max(0.7, rip.width * (1 - rp * 0.75));
+                    ctx.shadowBlur = 16;
+                    ctx.shadowColor = '#c084fc';
+                    ctx.stroke();
+                }
+                ctx.shadowBlur = 0;
+
+                for (const seg of fx.arcPieces) {
+                    seg.life -= dt * seg.decay;
+                    if (seg.life <= 0) continue;
+                    seg.ox += seg.vx * dt;
+                    seg.oy += seg.vy * dt;
+                    seg.vx *= Math.pow(0.18, dt);
+                    seg.vy *= Math.pow(0.18, dt);
+                    seg.rot += seg.vRot * dt;
+
+                    ctx.save();
+                    ctx.translate(seg.cx + seg.ox, seg.cy + seg.oy);
+                    ctx.rotate(seg.rot);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, seg.r, seg.startA, seg.startA + seg.span);
+                    ctx.strokeStyle = seg.color;
+                    ctx.globalAlpha = clamp01(seg.life * 1.15);
+                    ctx.lineWidth = seg.width * (0.35 + 0.65 * seg.life);
+                    ctx.lineCap = 'round';
+                    ctx.shadowBlur = 14;
+                    ctx.shadowColor = '#bae6fd';
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                for (const s of fx.splinters) {
+                    s.life -= dt * s.decay;
+                    if (s.life <= 0) continue;
+                    s.trail.push({ x: s.x, y: s.y });
+                    if (s.trail.length > 5) s.trail.shift();
+                    s.x += s.vx * dt;
+                    s.y += s.vy * dt;
+                    s.vx *= Math.pow(0.24, dt);
+                    s.vy *= Math.pow(0.24, dt);
+
+                    if (s.trail.length > 1) {
+                        ctx.beginPath();
+                        ctx.moveTo(s.trail[0].x, s.trail[0].y);
+                        for (let j = 1; j < s.trail.length; j++) ctx.lineTo(s.trail[j].x, s.trail[j].y);
+                        ctx.lineTo(s.x, s.y);
+                        ctx.strokeStyle = s.color;
+                        ctx.globalAlpha = s.life * 0.62;
+                        ctx.lineWidth = Math.max(0.5, s.size * 0.7 * s.life);
+                        ctx.lineCap = 'round';
+                        ctx.stroke();
+                    }
+
+                    if (s.isGlint) {
+                        drawStarGlint(s.x, s.y, s.size * 4.5 * s.life, s.life, s.color);
+                    } else {
+                        ctx.globalAlpha = clamp01(s.life * 1.1);
+                        ctx.fillStyle = s.color;
+                        ctx.beginPath();
+                        ctx.arc(s.x, s.y, Math.max(0.4, s.size * s.life), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                ctx.restore();
+
+                if (bp >= 1) {
+                    cleanup();
+                    return;
+                }
+            }
+
+            rafId = requestAnimationFrame(loop);
+        };
+
+        rafId = requestAnimationFrame(loop);
     });
 </script>

@@ -13,8 +13,11 @@ declare global {
     }
 }
 
-export function preloadAssets() {
-    if (typeof window === 'undefined') return Promise.resolve();
+export function preloadAssets(onProgress?: (percent: number) => void) {
+    if (typeof window === 'undefined') {
+        onProgress?.(100);
+        return Promise.resolve();
+    }
     
     // 【关键修改】：移除了 if (isAssetsLoaded.get()) return; 
     // 这样每次调用 preloadAssets 都会遍历资源列表进行“存在性检查”
@@ -108,13 +111,20 @@ export function preloadAssets() {
                         resolve(true);
                         break;
                     }
+                    let settled = false;
+                    const settle = () => {
+                        if (settled) return;
+                        settled = true;
+                        resolve(true);
+                    };
                     const link = document.createElement('link');
                     link.rel = 'preload';
                     link.as = 'font';
                     link.href = asset.src;
                     link.crossOrigin = 'anonymous'; 
-                    link.onload = resolve;
-                    link.onerror = resolve;
+                    link.onload = settle;
+                    link.onerror = settle;
+                    setTimeout(settle, 2500);
                     document.head.appendChild(link);
                     break;
                 }
@@ -137,7 +147,27 @@ export function preloadAssets() {
     const autoUrls = window.__AUTO_PRELOAD_URLS__ || [];
     const autoPagePromises = autoUrls.map(url => deepPreloadPage(url));
 
-    return Promise.all([...assetPromises, ...pagePromises, ...autoPagePromises]).then(() => {
+    const allTasks = [...assetPromises, ...pagePromises, ...autoPagePromises];
+    const total = allTasks.length;
+
+    if (total === 0) {
+        onProgress?.(100);
+        isAssetsLoaded.set(true);
+        return Promise.resolve();
+    }
+
+    let completed = 0;
+    onProgress?.(0);
+
+    const trackedTasks = allTasks.map((task) =>
+        Promise.resolve(task).finally(() => {
+            completed += 1;
+            onProgress?.(Math.min(100, (completed / total) * 100));
+        })
+    );
+
+    return Promise.all(trackedTasks).then(() => {
+        onProgress?.(100);
         // 标记为已加载完成，供其他组件使用
         isAssetsLoaded.set(true);
     });
