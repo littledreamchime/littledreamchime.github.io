@@ -2,6 +2,7 @@
 title: 'Devlog_006'
 description: 'New Welcome Overlay, new content edit tool'
 pubDate: 'Dec 15 2026'
+heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Snipaste_2026-12-15_19-23-43.png'
 ---
 
 --Language-- 中文 --Language--
