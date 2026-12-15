@@ -13,22 +13,46 @@ const autoPreloadBlogUrls = allBlogs.map(post => {
     const path = post.id.replace(/\/config$/, '');
     return encodeURI(`/blog/${path}`);
 });
-const { class: className, ...rest } = Astro.props;
 const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
 ---
 
+<script is:inline>
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('introSeen') === 'true') {
+        document.documentElement.classList.add('hide-welcome');
+    }
+</script>
 <script is:inline define:vars={{ allPreloadUrls }}>
     window.__AUTO_PRELOAD_URLS__ = allPreloadUrls;
 </script>
 
-<div id="welcome-root" class:list={["welcome-root", className]} {...rest}>
+<div id="welcome-root" class="welcome-root">
     <!-- Masked Atmospheric Veil (torn open radially by prismatic shatter) -->
     <div id="welcome-overlay" class="welcome-overlay">
         <div class="welcome-backdrop"></div>
         <div class="whisper-halo"></div>
 
         <div id="welcome-minimal-content" class="minimal-content">
-            <div id="welcome-ring-anchor" class="minimal-ring-slot"></div>
+            <div id="welcome-ring-anchor" class="minimal-ring-slot">
+                <!-- Frame-0 Pure CSS/SVG Spinning Ring (zero JS required, always spinning immediately) -->
+                <svg id="welcome-css-ring" class="css-spinner-svg" viewBox="0 0 80 80" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="welcomeCometMain" x1="49" y1="75" x2="40" y2="4" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#d8b4fe" stop-opacity="0" />
+                            <stop offset="55%" stop-color="#d8b4fe" stop-opacity="0.72" />
+                            <stop offset="100%" stop-color="#ffffff" stop-opacity="1" />
+                        </linearGradient>
+                        <linearGradient id="welcomeCometSub" x1="76" y1="46" x2="40" y2="76" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#a78bfa" stop-opacity="0" />
+                            <stop offset="100%" stop-color="#f3e8ff" stop-opacity="0.55" />
+                        </linearGradient>
+                    </defs>
+                    <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(216, 180, 254, 0.18)" stroke-width="1.35" />
+                    <path d="M 48.71 74.93 A 36 36 0 1 1 40 4" fill="none" stroke="url(#welcomeCometMain)" stroke-width="2.3" stroke-linecap="round" />
+                    <circle cx="40" cy="4" r="1.8" fill="#ffffff" />
+                    <path d="M 75.56 45.63 A 36 36 0 0 1 40 76" fill="none" stroke="url(#welcomeCometSub)" stroke-width="1.4" stroke-linecap="round" />
+                    <circle cx="40" cy="76" r="1.2" fill="rgba(255, 255, 255, 0.55)" />
+                </svg>
+            </div>
             <div id="welcome-filament-wrap" class="minimal-filament-wrap">
                 <div id="welcome-filament" class="minimal-filament"></div>
             </div>
@@ -46,19 +70,17 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
 </div>
 
 <style>
-    /* 默认隐藏，仅首次访问由 <head> 同步脚本挂载 html.show-welcome 后显示，根治弱网跳页闪屏 */
+    :global(html.hide-welcome) .welcome-root {
+        display: none !important;
+    }
+
     .welcome-root {
-        display: none;
         position: fixed;
         inset: 0;
         z-index: var(--z-welcome);
         pointer-events: auto;
         user-select: none;
         overflow: hidden;
-    }
-
-    :global(html.show-welcome) .welcome-root {
-        display: block;
     }
 
     .welcome-root.passing-through {
@@ -113,6 +135,27 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         display: flex;
         align-items: center;
         justify-content: center;
+        position: relative;
+    }
+
+    @keyframes welcomeCssRingSpin {
+        from {
+            transform: rotate(0deg);
+        }
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .css-spinner-svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        opacity: 1;
+        transform-origin: center center;
+        animation: welcomeCssRingSpin 1.35s linear infinite;
+        filter: drop-shadow(0 0 10px rgba(216, 180, 254, 0.72));
+        will-change: transform;
     }
 
     .minimal-filament-wrap {
@@ -278,6 +321,7 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         const overlay = document.getElementById('welcome-overlay');
         const canvas = document.getElementById('welcome-fx-canvas') as HTMLCanvasElement | null;
         const ringAnchor = document.getElementById('welcome-ring-anchor');
+        const cssRing = document.getElementById('welcome-css-ring');
         const filamentWrap = document.getElementById('welcome-filament-wrap');
         const filamentFill = document.getElementById('welcome-filament');
         const wordEl = document.getElementById('welcome-word');
@@ -293,8 +337,8 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
            已看过开场动画时，立即隐藏遮罩并在后台执行静默资源检查。
         ========================================================= */
         if (sessionStorage.getItem('introSeen') === 'true' || isWelcomeDismissed.get() === true) {
-            document.documentElement.classList.remove('show-welcome');
             root.style.display = 'none';
+            document.documentElement.classList.add('hide-welcome');
             document.body.style.overflow = '';
             isWelcomeDismissed.set(true);
             preloadAssets();
@@ -356,8 +400,8 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         const cleanup = () => {
             if (rafId) cancelAnimationFrame(rafId);
             window.removeEventListener('resize', resizeCanvas);
-            document.documentElement.classList.remove('show-welcome');
             root.style.display = 'none';
+            document.documentElement.classList.add('hide-welcome');
             document.body.style.overflow = '';
             sessionStorage.setItem('introSeen', 'true');
             isWelcomeDismissed.set(true);
@@ -410,7 +454,7 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         const getAnchorMetrics = () => {
             const rect = ringAnchor.getBoundingClientRect();
             const minDim = Math.min(viewW, viewH);
-            const startR = Math.max(28, Math.min(38, rect.width * 0.48));
+            const startR = rect.width * 0.45;
             const peakR = Math.max(70, Math.min(118, minDim * 0.145));
             const numScaleStart = Math.max(0.32, Math.min(0.42, startR / 82));
             const numScalePeak = Math.max(0.62, Math.min(0.92, peakR / 118 * 0.88));
@@ -422,6 +466,15 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
                 numScaleStart,
                 numScalePeak,
             };
+        };
+
+        const getCssRingAngle = () => {
+            if (!cssRing) return -Math.PI * 0.5;
+            const tf = getComputedStyle(cssRing).transform;
+            if (!tf || tf === 'none') return -Math.PI * 0.5;
+            const match = tf.match(/^matrix\(([^,]+),\s*([^,]+)/);
+            if (!match) return -Math.PI * 0.5;
+            return Math.atan2(parseFloat(match[2]), parseFloat(match[1])) - Math.PI * 0.5;
         };
 
         const setCounterVisual = (x: number, y: number, scale: number, opacity: number) => {
@@ -832,11 +885,12 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
             curNumScale: initMetrics.numScaleStart,
 
             charge: 0,
-            glowLevel: 0,
+            glowLevel: 0.14,
             criticalGlow: 0,
             crystalMorph: 0,
             tensionSmooth: 0,
             flashAlpha: 0,
+            cssHandedOff: false,
             introRevealed: false,
             dismissNotified: false,
 
@@ -875,6 +929,13 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
 
             /* ---------- STATE 1: BRIEF INTRO SPIN (极致光环) ---------- */
             if (fx.state === 'intro') {
+                // Seamless 0-frame-gap handoff from Frame-0 pure CSS ring to Canvas ring at exact live angle!
+                if (!fx.cssHandedOff) {
+                    fx.cssHandedOff = true;
+                    fx.ringAngle = getCssRingAngle();
+                    if (cssRing) cssRing.style.display = 'none';
+                }
+
                 fx.phaseT += dtMs;
                 const m = getAnchorMetrics();
                 fx.ringX = m.x;

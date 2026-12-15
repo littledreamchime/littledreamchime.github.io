@@ -13,16 +13,6 @@ const { title = "Default title", description = "Default description" } = Astro.p
 	<head>
 		<BaseHead title={title} description={description} />
 
-		<script is:inline>
-			try {
-				if (sessionStorage.getItem('introSeen') !== 'true') {
-					document.documentElement.classList.add('show-welcome');
-				}
-			} catch {
-				document.documentElement.classList.add('show-welcome');
-			}
-		</script>
-
 		<ClientRouter />
 
 		<style is:global>
@@ -37,7 +27,7 @@ const { title = "Default title", description = "Default description" } = Astro.p
 	</head>
 	<body style="margin:0; padding:0;">
 		<Header transition:persist="main-header"/>
-		<WelcomeOverlay transition:persist="welcome-overlay"/>
+		<WelcomeOverlay/>
 		<DeskLayout>
             <slot />
     		<slot slot="overlay" name="overlay"></slot>
