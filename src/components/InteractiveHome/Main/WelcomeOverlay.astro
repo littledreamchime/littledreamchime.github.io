@@ -13,19 +13,15 @@ const autoPreloadBlogUrls = allBlogs.map(post => {
     const path = post.id.replace(/\/config$/, '');
     return encodeURI(`/blog/${path}`);
 });
+const { class: className, ...rest } = Astro.props;
 const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
 ---
 
-<script is:inline>
-    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('introSeen') === 'true') {
-        document.documentElement.classList.add('hide-welcome');
-    }
-</script>
 <script is:inline define:vars={{ allPreloadUrls }}>
     window.__AUTO_PRELOAD_URLS__ = allPreloadUrls;
 </script>
 
-<div id="welcome-root" class="welcome-root">
+<div id="welcome-root" class:list={["welcome-root", className]} {...rest}>
     <!-- Masked Atmospheric Veil (torn open radially by prismatic shatter) -->
     <div id="welcome-overlay" class="welcome-overlay">
         <div class="welcome-backdrop"></div>
@@ -50,17 +46,19 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
 </div>
 
 <style>
-    :global(html.hide-welcome) .welcome-root {
-        display: none !important;
-    }
-
+    /* 默认隐藏，仅首次访问由 <head> 同步脚本挂载 html.show-welcome 后显示，根治弱网跳页闪屏 */
     .welcome-root {
+        display: none;
         position: fixed;
         inset: 0;
         z-index: var(--z-welcome);
         pointer-events: auto;
         user-select: none;
         overflow: hidden;
+    }
+
+    :global(html.show-welcome) .welcome-root {
+        display: block;
     }
 
     .welcome-root.passing-through {
@@ -295,8 +293,8 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
            已看过开场动画时，立即隐藏遮罩并在后台执行静默资源检查。
         ========================================================= */
         if (sessionStorage.getItem('introSeen') === 'true' || isWelcomeDismissed.get() === true) {
+            document.documentElement.classList.remove('show-welcome');
             root.style.display = 'none';
-            document.documentElement.classList.add('hide-welcome');
             document.body.style.overflow = '';
             isWelcomeDismissed.set(true);
             preloadAssets();
@@ -358,8 +356,8 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         const cleanup = () => {
             if (rafId) cancelAnimationFrame(rafId);
             window.removeEventListener('resize', resizeCanvas);
+            document.documentElement.classList.remove('show-welcome');
             root.style.display = 'none';
-            document.documentElement.classList.add('hide-welcome');
             document.body.style.overflow = '';
             sessionStorage.setItem('introSeen', 'true');
             isWelcomeDismissed.set(true);
