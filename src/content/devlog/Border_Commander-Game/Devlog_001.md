@@ -2,7 +2,7 @@
 title: Version_0.0.0.1
 description: InputSystem, SceneManager and Main menu
 pubDate: Sep 17 2026
-heroImage: ../../../content/devlog/_images/Border_Commander-Game/Icons/Version_0.0.0.1.png
+heroImage: ../../../content/devlog/_images/Border_Commander-Game/Icon/Version_0.0.0.1.png
 ---
 
 --Language-- 中文 --Language--

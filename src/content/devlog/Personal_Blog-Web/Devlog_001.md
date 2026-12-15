@@ -2,7 +2,7 @@
 title: Devlog_001
 description: Organizing Docs & Untangling Logic
 pubDate: Jun 01 2026
-heroImage: '../../../content/devlog/_images/Personal_Blog-website/Icon/Devlog_001.png'
+heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Devlog_001.png'
 ---
 
 --Language-- English --Language--
@@ -16,9 +16,9 @@ heroImage: '../../../content/devlog/_images/Personal_Blog-website/Icon/Devlog_00
 ## Approach & Decisions
 I decide to divide the project documentation into four core modules:
 
-![FourCoreModules](../_images/Personal_Blog-website/Four-Core-Modules.png)
+![FourCoreModules](../_images/Personal_Blog-Web/Four-Core-Modules.png)
 - Architecture: Documenting Components, Layout, Utils, Z-index management and the relationships between them.
-    ![ArchitectureMap](../_images/Personal_Blog-website/ArchitectureMap.png)
+    ![ArchitectureMap](../_images/Personal_Blog-Web/ArchitectureMap.png)
 - Dev logs: A dedicated space to track progress over time.
 - Issues: A temporary tracker for development roadblocks, their resolution status, and any newly derived bugs.
 - Design: Planning the website layout and CSS implementation strategies.
@@ -40,9 +40,9 @@ I decide to divide the project documentation into four core modules:
 ## 方法与决策
 我决定把项目文档拆成四个核心模块：
 
-![FourCoreModules](../_images/Personal_Blog-website/Four-Core-Modules.png)
+![FourCoreModules](../_images/Personal_Blog-Web/Four-Core-Modules.png)
 - Architecture：记录 Components、Layout、Utils、Z-index 管理以及它们之间的关系。
-    ![ArchitectureMap](../_images/Personal_Blog-website/ArchitectureMap.png)
+    ![ArchitectureMap](../_images/Personal_Blog-Web/ArchitectureMap.png)
 - Dev logs：专门用来持续追踪进度的空间。
 - Issues：临时记录开发卡点、解决状态，以及新衍生的 bug。
 - Design：规划网站布局和 CSS 实现策略。

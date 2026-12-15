@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dreamchime Studio — 本地博客工作台</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/editor/studio.css" />
+</head>
+<body>
+  <div class="studio-aurora"></div>
+  <div class="studio-grid-tex"></div>
+
+  <!-- ================= TOP STUDIO HEADER (z-40) ================= -->
+  <header class="studio-header">
+    <div class="header-left">
+      <button id="btn-toggle-left" class="glass-btn" title="展开 / 收起左侧目录">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        <span class="hide-sm">目录</span>
+      </button>
+
+      <div class="brand-box">
+        <div class="brand-logo">D</div>
+        <div>
+          <div class="brand-title">
+            <span>Dreamchime Studio</span>
+            <span class="dev-pill hide-sm">LOCAL DEV</span>
+          </div>
+          <div id="top-filepath" class="top-filepath">正在加载仓库内容...</div>
+        </div>
+      </div>
+
+      <span id="dirty-pill" class="dirty-pill hidden">● 未保存</span>
+    </div>
+
+    <div class="header-right">
+      <a href="/" target="_blank" class="glass-btn hide-sm" style="text-decoration:none;" title="在新标签页打开本地博客预览">↗ 预览站点</a>
+      <button id="btn-new-post" class="glass-btn">+ 新建文章</button>
+      <button id="btn-save" class="glass-btn hide-sm">
+        <span>保存</span><span class="mono text-muted" style="font-size:11px;">Ctrl+S</span>
+      </button>
+      <button id="btn-publish" class="btn-primary-glow">
+        <span>校验并推送</span>
+        <span id="change-badge" class="badge-count">0</span>
+      </button>
+      <button id="btn-toggle-right" class="glass-btn" title="展开 / 收起右侧面板">
+        <span class="hide-sm">面板</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN 3-PANE WORKSPACE ================= -->
+  <div class="workspace-body">
+    <div id="mobile-scrim" class="hidden"></div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="left-sidebar" class="sidebar-panel glass-panel">
+      <div class="sidebar-top">
+        <div class="search-row">
+          <input id="tree-search" type="text" class="field-input" placeholder="搜索文章、分类、开发区..." />
+          <button id="btn-close-left" class="glass-btn sm" title="收起目录">✕</button>
+        </div>
+        <div class="sort-row">
+          <span>排序</span>
+          <div class="seg-group">
+            <button class="sort-btn" data-sort="date-desc" data-active="true">最新</button>
+            <button class="sort-btn" data-sort="date-asc" data-active="false">最早</button>
+            <button class="sort-btn" data-sort="name-asc" data-active="false">名称</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="file-tree" class="file-tree"></div>
+
+      <div class="sidebar-footer">
+        <span>共 <strong id="total-doc-count" class="mono" style="color:#ddd6fe;">0</strong> 篇内容</span>
+        <span class="mono text-violet">本地直连磁盘</span>
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE (z-10) -->
+    <main class="center-main">
+      <div class="lang-mode-bar glass-bar">
+        <div id="lang-tabs" class="lang-tabs"></div>
+
+        <div class="seg-group">
+          <button class="mode-btn" data-mode="live" data-active="true">✨ 实时预览</button>
+          <button class="mode-btn" data-mode="split" data-active="false">◫ 双语对照</button>
+          <button class="mode-btn" data-mode="raw" data-active="false">&lt;/&gt; 原始 .md</button>
+        </div>
+      </div>
+
+      <div class="format-toolbar">
+        <div class="toolbar-group">
+          <button class="fmt-toggle-btn glass-btn sm" data-fmt="STRONG" style="font-weight:700;" title="加粗 **text**（再次点击取消）">B</button>
+          <button class="fmt-toggle-btn glass-btn sm" data-fmt="EM" style="font-style:italic;" title="斜体 *text*（再次点击取消）">I</button>
+          <button class="fmt-toggle-btn glass-btn sm" data-fmt="DEL" style="text-decoration:line-through;" title="删除线 ~~text~~（再次点击取消）">S</button>
+          <button class="fmt-toggle-btn glass-btn sm" data-fmt="MARK" title="高亮 ==text==（再次点击取消）">✦ 高亮</button>
+          <button class="fmt-toggle-btn glass-btn sm mono" data-fmt="CODE" title="行内代码 `code`（再次点击取消）">&lt;/&gt;</button>
+          <button class="fmt-toggle-btn glass-btn sm mono" data-fmt="KBD" title="徽章 <kbd>（再次点击取消）">&lt;kbd&gt;</button>
+          <span class="toolbar-sep"></span>
+          <button id="btn-insert-codeblock" class="glass-btn sm mono" title="插入代码块">``` 代码块</button>
+          <label class="btn-accent-violet" style="display:inline-flex;align-items:center;gap:4px;" title="也可直接 Ctrl+V 粘贴截图或拖拽图片到编辑区">
+            <span>🖼 上传图片</span>
+            <input id="file-img-upload" type="file" accept="image/*" class="hidden" />
+          </label>
+          <button id="btn-insert-yt" class="btn-accent-fuchsia">🎬 + YouTube</button>
+        </div>
+        <div class="toolbar-tip hide-xl">
+          直接 Ctrl+V 贴图自动落盘 · 点进标题/高亮/代码块自动显示语法符号
+        </div>
+      </div>
+
+      <div id="center-dropzone" class="dropzone-wrap">
+        <!-- MODE 1: TRUE OBSIDIAN LIVE PREVIEW -->
+        <div id="view-live" class="view-live">
+          <div class="live-inner">
+            <div id="live-doc-hero" class="glass-card" style="overflow:hidden;"></div>
+
+            <div class="live-guide-strip">
+              <span>⚡ <strong>Obsidian 实时预览</strong>：点进大标题显示 <code class="inline-chip">## </code>（删掉即还原正文）；点进高亮/加粗显示 <code class="inline-chip">==</code>/<code class="inline-chip">**</code>；点进代码块显示 <code class="inline-chip">```</code>；<strong>选中文字右键</strong>可开关格式，<strong>Ctrl+V</strong> 直接贴图落盘</span>
+              <span class="mono" style="font-size:11px;color:rgba(196,181,253,0.78);">图库：<span id="auto-img-folder"></span></span>
+            </div>
+
+            <div id="obsidian-doc" class="ob-doc glass-card"></div>
+          </div>
+        </div>
+
+        <!-- MODE 2: BILINGUAL SPLIT -->
+        <div id="view-split" class="view-split hidden">
+          <div class="split-col">
+            <div class="split-bar">
+              <span>左栏语言</span>
+              <select id="split-left-sel" class="field-select" style="width:auto;padding:4px 10px;"></select>
+            </div>
+            <textarea id="split-left-ta" class="split-ta" spellcheck="false"></textarea>
+          </div>
+          <div class="split-col">
+            <div class="split-bar">
+              <span>右栏语言</span>
+              <select id="split-right-sel" class="field-select" style="width:auto;padding:4px 10px;"></select>
+            </div>
+            <textarea id="split-right-ta" class="split-ta" spellcheck="false"></textarea>
+          </div>
+        </div>
+
+        <!-- MODE 3: RAW .MD -->
+        <div id="view-raw" class="view-raw hidden">
+          <div class="split-bar">
+            <span>实时同步的完整 .md 源码（含 Frontmatter 与 <code class="inline-chip">--Language--</code>）</span>
+            <button id="btn-copy-raw" class="glass-btn sm">复制源码</button>
+          </div>
+          <pre id="raw-code" class="raw-pre"></pre>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR -->
+    <aside id="right-sidebar" class="sidebar-panel glass-panel">
+      <div class="right-tabs-bar">
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="right-tab" data-rtab="props" data-active="true">属性配置</button>
+          <button class="right-tab" data-rtab="assets" data-active="false">
+            图片库 <span id="asset-count-pill" class="badge-count" style="background:rgba(139,92,246,0.22);color:#ddd6fe;margin-left:3px;">0</span>
+          </button>
+        </div>
+        <button id="btn-close-right" class="glass-btn xs" style="margin-bottom:4px;" title="收起右侧面板">✕</button>
+      </div>
+      <div id="rtab-props" class="right-pane-body"></div>
+      <div id="rtab-assets" class="right-pane-body hidden"></div>
+    </aside>
+  </div>
+
+  <!-- ================= RIGHT-CLICK CONTEXT MENU A: TEXT FORMAT ================= -->
+  <div id="text-ctx-menu" class="ctx-menu hidden">
+    <div class="ctx-header">
+      <span>选中文字格式</span>
+      <span style="font-size:10px;">再次点击取消</span>
+    </div>
+    <div id="text-ctx-items" style="display:flex;flex-direction:column;gap:2px;"></div>
+  </div>
+
+  <!-- ================= RIGHT-CLICK CONTEXT MENU B: COMPONENT ================= -->
+  <div id="comp-ctx-menu" class="ctx-menu hidden">
+    <div id="comp-ctx-header" class="ctx-header truncate"></div>
+    <button id="comp-ctx-edit" class="ctx-item left"><span>✎</span><span>编辑组件属性</span></button>
+    <button id="comp-ctx-source" class="ctx-item left"><span>&lt;/&gt;</span><span>转为源码行编辑</span></button>
+    <button id="comp-ctx-up" class="ctx-item left"><span>↑</span><span>上移一块</span></button>
+    <button id="comp-ctx-down" class="ctx-item left"><span>↓</span><span>下移一块</span></button>
+    <button id="comp-ctx-copy" class="ctx-item left"><span>⎘</span><span>复制 Markdown</span></button>
+    <div class="ctx-sep"></div>
+    <button id="comp-ctx-delete" class="ctx-item left danger"><span>🗑</span><span>删除该组件</span></button>
+  </div>
+
+  <!-- ================= TOAST ================= -->
+  <div id="toast">
+    <span class="toast-dot"></span>
+    <span id="toast-msg"></span>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+  <div id="modal-new-post" class="modal-backdrop hidden">
+    <div class="modal-dialog glass-card">
+      <div class="modal-head">
+        <h3>新建文章</h3>
+        <button class="close-modal icon-action-btn" data-target="modal-new-post">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="kind-grid">
+          <button class="new-kind-btn" data-kind="blog">Blog 文章</button>
+          <button class="new-kind-btn" data-kind="devlog">Devlog 日志</button>
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">所属目录 / 开发区</label>
+          <select id="np-folder" class="field-select"></select>
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">标题 / 文件名</label>
+          <input id="np-title" type="text" class="field-input" placeholder="例如：Shader_Water_Study" />
+        </div>
+        <div class="prop-banner mono" style="font-size:11px;display:flex;flex-direction:column;gap:4px;">
+          <div class="text-muted">文件：<span id="np-path-md" style="color:#fff;"></span></div>
+          <div class="text-muted">图库：<span id="np-path-img" class="text-violet"></span></div>
+        </div>
+        <div class="modal-actions">
+          <button class="close-modal glass-btn" data-target="modal-new-post">取消</button>
+          <button id="np-confirm" class="btn-primary-glow">创建并打开</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-new-zone" class="modal-backdrop hidden">
+    <div class="modal-dialog glass-card">
+      <div class="modal-head">
+        <h3>新建 Devlog 开发区</h3>
+        <button class="close-modal icon-action-btn" data-target="modal-new-zone">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-group">
+          <label class="prop-label">开发区目录 ID</label>
+          <input id="nz-id" type="text" class="field-input mono" placeholder="例如：Starlight_Engine-CPP" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">展示名称 (title)</label>
+          <input id="nz-title" type="text" class="field-input" placeholder="例如：Starlight Engine" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">简介 (description)</label>
+          <input id="nz-desc" type="text" class="field-input" placeholder="项目一句话描述" />
+        </div>
+        <div class="modal-actions">
+          <button class="close-modal glass-btn" data-target="modal-new-zone">取消</button>
+          <button id="nz-confirm" class="btn-primary-glow">创建开发区</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-lang" class="modal-backdrop hidden">
+    <div class="modal-dialog sm glass-card">
+      <div class="modal-head">
+        <h3 id="ml-heading">编辑语言名称</h3>
+        <button class="close-modal icon-action-btn" data-target="modal-lang">✕</button>
+      </div>
+      <div class="modal-body">
+        <input id="ml-name" type="text" class="field-input" placeholder="English / 中文 / 日本語 / Français" />
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button class="lang-preset glass-btn xs">English</button>
+          <button class="lang-preset glass-btn xs">中文</button>
+          <button class="lang-preset glass-btn xs">日本語</button>
+          <button class="lang-preset glass-btn xs">繁體中文</button>
+        </div>
+        <div class="modal-actions">
+          <button class="close-modal glass-btn" data-target="modal-lang">取消</button>
+          <button id="ml-confirm" class="btn-primary-glow">确定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-yt" class="modal-backdrop hidden">
+    <div class="modal-dialog glass-card">
+      <div class="modal-head">
+        <h3 id="yt-modal-title">插入 YouTube 视频卡片</h3>
+        <button class="close-modal icon-action-btn" data-target="modal-yt">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-group">
+          <label class="prop-label">YouTube 链接或视频 ID</label>
+          <input id="yt-url-in" type="text" class="field-input mono" value="https://www.youtube.com/watch?v=dQw4w9WgXcQ" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">卡片标题</label>
+          <input id="yt-title-in" type="text" class="field-input" value="Dreamchime Showcase" />
+        </div>
+        <div class="modal-actions">
+          <button class="close-modal glass-btn" data-target="modal-yt">取消</button>
+          <button id="yt-confirm" class="btn-primary-glow">确认</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-publish" class="modal-backdrop hidden">
+    <div class="modal-dialog lg glass-card">
+      <div class="modal-head">
+        <h3>构建校验并推送到 GitHub</h3>
+        <button class="close-modal icon-action-btn" data-target="modal-publish">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pub-stats-grid">
+          <div class="pub-stat-card"><div class="text-muted">本地构建预检</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">astro build</div></div>
+          <div class="pub-stat-card"><div class="text-muted">线上 /editor</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">✓ 自动 404</div></div>
+          <div class="pub-stat-card"><div class="text-muted">待提交文件</div><div id="pub-count-txt" class="mono" style="color:#fff;font-weight:600;margin-top:2px;">0</div></div>
+        </div>
+        <div id="pub-diff" class="pub-diff-box"></div>
+        <input id="pub-msg" type="text" class="field-input mono" placeholder="Commit message..." />
+        <div id="pub-log" class="pub-log-box hidden"></div>
+        <div class="modal-actions">
+          <button class="close-modal glass-btn" data-target="modal-publish">关闭</button>
+          <button id="pub-commit-only" class="glass-btn">仅校验并 Commit</button>
+          <button id="pub-ok" class="btn-primary-glow">校验并 Commit &amp; Push</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-confirm" class="modal-backdrop modal-confirm-backdrop hidden">
+    <div class="modal-dialog sm glass-card" style="border-color:rgba(251,113,133,0.42);">
+      <div class="modal-head">
+        <h3 id="cf-title" class="text-rose">确认删除</h3>
+        <button class="close-modal icon-action-btn" data-target="modal-confirm">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="cf-desc" style="margin:0;color:rgba(221,214,254,0.88);line-height:1.6;"></p>
+        <div class="modal-actions">
+          <button class="close-modal glass-btn" data-target="modal-confirm">取消</button>
+          <button id="cf-ok" class="btn-danger">确认删除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/editor/app.js"></script>
+</body>
+</html>

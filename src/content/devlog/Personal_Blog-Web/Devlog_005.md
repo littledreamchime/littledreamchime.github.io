@@ -2,7 +2,7 @@
 title: Devlog_005
 description: Better UX, Faster Speed, and New Features
 pubDate: Jun 29 2026
-heroImage: '../../../content/devlog/_images/Personal_Blog-website/Icon/Devlog_005.png'
+heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Devlog_005.png'
 ---
 
 --Language-- English --Language--
@@ -24,9 +24,9 @@ This update is all about leveling up the blog's overall performance and user exp
 - Integrated the Giscus comment system.
 ## The Results:
 - Comment system:
- ![Comment](../_images/Personal_Blog-website/Comments.png) 
+ ![Comment](../_images/Personal_Blog-Web/Comments.png) 
 - Search article:
- ![SearchBar](../_images/Personal_Blog-website/SearchBar.png) 
+ ![SearchBar](../_images/Personal_Blog-Web/SearchBar.png) 
 - Added support for displaying post cover images on both the Description and Page views.
 ## Next Steps:
 - Breathe life and a vibrant soul into this blog!
@@ -51,9 +51,9 @@ This update is all about leveling up the blog's overall performance and user exp
 - 接入 Giscus 评论系统。
 ## 成果：
 - 评论系统：
- ![Comment](../_images/Personal_Blog-website/Comments.png) 
+ ![Comment](../_images/Personal_Blog-Web/Comments.png) 
 - 文章搜索：
- ![SearchBar](../_images/Personal_Blog-website/SearchBar.png) 
+ ![SearchBar](../_images/Personal_Blog-Web/SearchBar.png) 
 - 支持在 Description 和 Page 视图中显示文章封面图。
 ## 下一步：
 - 给这个博客注入生命力和鲜活的灵魂！

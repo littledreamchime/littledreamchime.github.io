@@ -2,7 +2,7 @@
 title: Devlog_003
 description: Resolving Issues_003, About Page Layout & UI Asset Prep
 pubDate: Jun 16 2026
-heroImage: '../../../content/devlog/_images/Personal_Blog-website/Icon/Devlog_003.png'
+heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Devlog_003.png'
 ---
 
 --Language-- English --Language--
@@ -23,7 +23,7 @@ With the core components in place, this phase was all about refinement and visua
 	 - Marquee Bug in Devlog-Binder section.
 	 - Mobile Responsiveness: ensured the Blog section scales and displays perfectly on narrow viewports.
 - Designed and implemented the About page.
-	![AboutPage](../_images/Personal_Blog-website/AboutPage.png)
+	![AboutPage](../_images/Personal_Blog-Web/AboutPage.png)
 - Added a utility function to fetch optimized image URLs, prepping the system for image loading.
 ``` js
 export async function getOptimizedImageUrl(
@@ -57,7 +57,7 @@ export async function getOptimizedImageUrl(
 	 - Devlog-Binder 区域的跑马灯 bug。
 	 - 移动端适配：确保 Blog 板块在窄屏上也能正确缩放与展示。
 - 设计并实现了 About 页面。
-	![AboutPage](../_images/Personal_Blog-website/AboutPage.png)
+	![AboutPage](../_images/Personal_Blog-Web/AboutPage.png)
 - 新增用于获取优化后图片 URL 的工具函数，为图片加载做准备。
 ``` js
 export async function getOptimizedImageUrl(

@@ -3,7 +3,7 @@ title: 'Personal_Blog'
 description: 'A Personal Blog Built with Astro'
 pubDate: 'Jun 30 2026'
 heroImage: '../../../content/blog/_images/Icon/Blog.svg'
-detailImage: '../../../content/blog/_images/Web_Personal_Blog/Cover.png'
+detailImage: '../../../content/blog/_images/WebApp_Personal_Blog/Cover.png'
 color: '#3B82F6'
 size: '15.4MB'
 ---
@@ -30,7 +30,7 @@ The blog has four pages: <kbd>Home</kbd>, <kbd>Blog</kbd>, <kbd>Devlog</kbd>, an
 
 ### Blog
 
-![Blog](../_images/Web_Personal_Blog/Blog.png)
+![Blog](../_images/WebApp_Personal_Blog/Blog.png)
 
 Anyway, I might add more sections later—or abandon one forever? I can't say for sure, but I hope I can slowly fill this place up.
 
@@ -54,12 +54,12 @@ Yes—just organizing this blog's development logs took me a full eight days. Lu
 
 Over those eight days I cataloged the bugs I'd already found, then drew something that isn't quite a component diagram or a class diagram—but it ran through almost my entire development process, kept me from getting lost, and gave me a rough sense of how front-end work fits together.
 
-![ArchitectureMap](../../devlog/_images/Personal_Blog-website/ArchitectureMap.png)
+![ArchitectureMap](../_images/WebApp_Personal_Blog/ArchitectureMap.png)
 
 ##### <kbd>[Stage 2: Building the Blog page]</kbd>
 This was the hardest part for me. On one hand, the monitor sits in the center of the screen from the start and stays visible during page switches, so layering had to be managed carefully. On the other, for mobile I chose to rotate the screen 90 degrees—no small challenge for layout, and the stage with the most bugs.
 
-![BlogUI](../../devlog/_images/Personal_Blog-website/BlogUI.png)
+![BlogUI](../_images/WebApp_Personal_Blog/BlogUI.png)
 
 From here on, the site's v1.0 features were officially done; everything left was bug fixes and polish.
 
@@ -73,19 +73,19 @@ The project moved along steadily until every feature was done and the bugs were 
 
 So I enlisted the power of AI, which is great at CSS, and it easily refreshed my styles. The UI went roughly from this (left) to this (right), with lots of animation, glow, and frosted-glass effects added.
 
-![Compare](../_images/Web_Personal_Blog/Devlog_Compare.png)
+![Compare](../_images/WebApp_Personal_Blog/Devlog_Compare.png)
 
 Finally, the blog gained two more features:
 
 ##### <kbd>[Stage 5: Search & comments]</kbd>
 
-![Comment](../_images/Web_Personal_Blog/Comment.png)
+![Comment](../_images/WebApp_Personal_Blog/Comment.png)
 
 By then it was time to stop building the blog! With a tight schedule, I went straight with GitHub's native `Giscus`—my site is already deployed on GitHub, so it was the easiest option. Ugly? Sure. But does it work? You tell me.
 
 Of course, I'll eventually replace it with something that works without logging in.
 
-![Search](../_images/Web_Personal_Blog/Search.png)
+![Search](../_images/WebApp_Personal_Blog/Search.png)
 
 With search added: it's a pretty complete version now. I'll put a comma on blog development here for now.
 
@@ -130,7 +130,7 @@ If you'd like to be friends or have other questions, feel free to reach out: [`l
 
 ### Blog
 
-![Blog](../_images/Web_Personal_Blog/Blog.png)
+![Blog](../_images/WebApp_Personal_Blog/Blog.png)
 
 总之，这些以后还可能添加板块，或者某个板块就被永久弃用了？我也说不准，但希望我能慢慢填满这个地方。
 
@@ -153,12 +153,12 @@ If you'd like to be friends or have other questions, feel free to reach out: [`l
 
 于是这八天里：我整理了当时已经找出来的 bug；然后，做了这个么一个不像组件图也不像类图的东西，但是它几乎贯穿了我的开发，让我不至于晕头转向的，也让我大概知道怎么做前端了。
 
-![ArchitectureMap](../../devlog/_images/Personal_Blog-website/ArchitectureMap.png)
+![ArchitectureMap](../_images/WebApp_Personal_Blog/ArchitectureMap.png)
 
 ##### <kbd>[第二阶段：构建Blog页面]</kbd>
 这个部分对我来说是最难的部分了，一方面，这个显示器是一开始就放在屏幕中间的，且在切换页面的时候随时可以看到，层级关系要管理清楚；另一方面，为了适配移动端，我选择将屏幕旋转 90 度，这对网页布局属实是不小的挑战，bug 最多的一集。
 
-![BlogUI](../../devlog/_images/Personal_Blog-website/BlogUI.png)
+![BlogUI](../_images/WebApp_Personal_Blog/BlogUI.png)
 
 从这里开始，网站 v1.0 的功能已经正式完成了，剩下的都是修 bug 和打磨。
 
@@ -172,19 +172,19 @@ If you'd like to be friends or have other questions, feel free to reach out: [`l
 
 于是，我动用了AI大人的力量，它做css最拿手了，轻松地将我的样式翻新了一遍。界面大概从这个样子（左图），变成了这样（右图），又加了许多动画和辉光、毛玻璃效果。
 
-![Compare](../_images/Web_Personal_Blog/Devlog_Compare.png)
+![Compare](../_images/WebApp_Personal_Blog/Devlog_Compare.png)
 
 最后，我的博客又新增了两个功能：
 
 ##### <kbd>[第五阶段：搜索功能，评论功能]</kbd>
 
-![Comment](../_images/Web_Personal_Blog/Comment.png)
+![Comment](../_images/WebApp_Personal_Blog/Comment.png)
 
 这个时候，到我该停止做博客的时间了！时间紧任务重，我直接用了 Github 的原生 `Giscus`，正好我的网站直接部署在github上，用这个最省事了！虽然很丑，但你就说能不能用吧。
 
 当然，后续我肯定要将它改成不用登陆也能用的功能。
 
-![Search](../_images/Web_Personal_Blog/Search.png)
+![Search](../_images/WebApp_Personal_Blog/Search.png)
 
 再加上搜索功能后：现在已经是一个非常健全的版本了，我的博客开发到此画上个逗号吧。
 

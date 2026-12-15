@@ -4,11 +4,12 @@ import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { defineConfig, fontProviders } from 'astro/config';
 import { remarkLanguageSections } from './src/plugins/remark-language-sections.ts';
+import { dreamchimeEditorIntegration } from './editor-studio/integration.mjs';
 
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://littledreamchime.github.io',
-	integrations: [mdx(), sitemap()],
+	integrations: [mdx(), sitemap(), dreamchimeEditorIntegration()],
 	prefetch: true,
 	markdown: {
 		remarkPlugins: [remarkLanguageSections],

@@ -20,11 +20,11 @@ With the core logic and layouts completed, it is time to bring everything togeth
 ## The Results:
 - Polished minor UI details and fully implemented mobile responsiveness.
 
- ![Mobile_Bookshelf](../_images/Personal_Blog-website/Mobile_Bookshelf.png) 
- ![Mobile_computer](../_images/Personal_Blog-website/Mobile_computer.png) 
+ ![Mobile_Bookshelf](../_images/Personal_Blog-Web/Mobile_Bookshelf.png) 
+ ![Mobile_computer](../_images/Personal_Blog-Web/Mobile_computer.png) 
 - Better-looking CSS styles!
 
- ![BetterUI](../_images/Personal_Blog-website/BetterUI.png)
+ ![BetterUI](../_images/Personal_Blog-Web/BetterUI.png)
 - Version 1.0 released.
 - Established Issues_005.
 ## Next Steps:
@@ -47,11 +47,11 @@ With the core logic and layouts completed, it is time to bring everything togeth
 ## 成果：
 - 打磨了小 UI 细节，并完整实现了移动端适配。
 
- ![Mobile_Bookshelf](../_images/Personal_Blog-website/Mobile_Bookshelf.png) 
- ![Mobile_computer](../_images/Personal_Blog-website/Mobile_computer.png) 
+ ![Mobile_Bookshelf](../_images/Personal_Blog-Web/Mobile_Bookshelf.png) 
+ ![Mobile_computer](../_images/Personal_Blog-Web/Mobile_computer.png) 
 - 更好看的 CSS 样式！
 
- ![BetterUI](../_images/Personal_Blog-website/BetterUI.png)
+ ![BetterUI](../_images/Personal_Blog-Web/BetterUI.png)
 - 发布了 Version 1.0。
 - 建立了 Issues_005。
 ## 下一步：

@@ -2,7 +2,7 @@
 title: Devlog_002
 description: Squashing Bugs, Clean Git Trees, and Building the Blog UI
 pubDate: Jun 08 2026
-heroImage: '../../../content/devlog/_images/Personal_Blog-website/Icon/Devlog_002.png'
+heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Devlog_002.png'
 ---
 
 --Language-- English --Language--
@@ -24,9 +24,9 @@ Coming off the documentation and component-mapping phase, I had a significant ba
 2. Building the Blog Section
 ## The Result
 - A Beautiful Git History:
-![ABuautifulGitHistory](../_images/Personal_Blog-website/ABuautifulGitHistory.png)
+![ABuautifulGitHistory](../_images/Personal_Blog-Web/ABuautifulGitHistory.png)
 - Blog UI Completed:
-![BlogUI](../_images/Personal_Blog-website/BlogUI.png)
+![BlogUI](../_images/Personal_Blog-Web/BlogUI.png)
 
 ## Next Steps
 - Squash the newly logged bugs in Issues_003.
@@ -52,9 +52,9 @@ Coming off the documentation and component-mapping phase, I had a significant ba
 2. 构建 Blog 板块
 ## 成果
 - 漂亮的 Git 历史：
-![ABuautifulGitHistory](../_images/Personal_Blog-website/ABuautifulGitHistory.png)
+![ABuautifulGitHistory](../_images/Personal_Blog-Web/ABuautifulGitHistory.png)
 - Blog UI 完成：
-![BlogUI](../_images/Personal_Blog-website/BlogUI.png)
+![BlogUI](../_images/Personal_Blog-Web/BlogUI.png)
 
 ## 下一步
 - 消灭 Issues_003 里新记录的 bug。
