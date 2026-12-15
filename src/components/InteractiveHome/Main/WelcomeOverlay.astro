@@ -1,4 +1,5 @@
 ---
+import ScrollArrowIcon from "../../icons/ScrollArrowIcon.astro";
 import { ANIMATION_TIMES } from "../../../config";
 import '../../../styles/zIndex.css';
 const headerShow=`${ANIMATION_TIMES.HEADER_SHOW}ms`;
@@ -50,6 +51,9 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
             <p id="type-subtitle" class="subtitle"></p>
         </div>
     </div>
+
+    <!--Scroll arrow -->
+    <ScrollArrowIcon id="scroll-arrow" width="48" class="welcome-arrow" /> 
 </div>
 
 <style define:vars={{headerShow}}>
@@ -215,6 +219,24 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         50% { opacity: 0; }
     }
 
+    /* =========================================
+       Arrow Wrapper
+    ========================================= */
+    #scroll-arrow.welcome-arrow {
+        /* 初始状态：冻结动画并隐藏 */
+        animation-play-state: paused;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+    
+    #scroll-arrow.welcome-arrow.visible {
+        /* 触发状态：恢复动画播放 */
+        animation-play-state: running;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
     /* Mobile Tweaks */
     @media (max-width: 400px){
         .content-wrapper { padding: 1.5rem; }
@@ -228,11 +250,15 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
     document.addEventListener('astro:page-load', () => {
 
         const overlay = document.getElementById('welcome-overlay');
+        const arrowBtn = document.getElementById('scroll-arrow');
         const titleEl = document.getElementById('type-title');
         const subtitleEl = document.getElementById('type-subtitle');
         const loadingUi = document.getElementById('loading-ui'); 
         
-        if (!overlay || !titleEl || !subtitleEl) return;
+        let isDismissed = false;
+        let canDismiss = false;
+        
+        if (!overlay || !arrowBtn || !titleEl || !subtitleEl) return;
 
         /* =========================================================
            【静默检查核心逻辑】
@@ -251,6 +277,19 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         }
         
         document.body.style.overflow = 'hidden';
+        const dismissOverlay = () => {
+            if (!canDismiss || isDismissed) return;
+            isDismissed = true;
+
+            sessionStorage.setItem('introSeen', 'true');
+            overlay.classList.add('dismissed');
+            isWelcomeDismissed.set(true);   
+
+            setTimeout(() => {
+                document.body.style.overflow = '';
+                overlay.style.display = 'none'; 
+            }, 1000); 
+        };
 
         /*Type Writer*/
         function typeWriter(element: HTMLElement | null, text: string, baseSpeed: number, onComplete?: () => void) {
@@ -296,20 +335,32 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
                     
                     // 首次访问：带动画的加载
                     preloadAssets().then(() => {
-                        loadingUi?.classList.add('fade-out');
-                        subtitleEl.classList.remove('typing-cursor');
-
-                        sessionStorage.setItem('introSeen', 'true');
-                        overlay.classList.add('dismissed');
-                        isWelcomeDismissed.set(true);
-
-                        setTimeout(() => {
-                            document.body.style.overflow = '';
-                            overlay.style.display = 'none';
-                        }, 1000);
+                        if(loadingUi) loadingUi.classList.add('fade-out');
+                        
+                        if(subtitleEl) subtitleEl.classList.remove('typing-cursor'); 
+                        typeWriter(subtitleEl, "^> Loading Successfully.^> Scroll to access system.", 3, () => {
+                            
+                            if(subtitleEl) subtitleEl.classList.add('typing-cursor'); 
+                            canDismiss = true;
+                            if(arrowBtn) arrowBtn.classList.add('visible');
+                        });
                     });
                 });
             });
         }, 500);
+
+        /*Event Listener*/
+        arrowBtn.addEventListener('click', dismissOverlay);
+        window.addEventListener('wheel', (e) => {
+            if (e.deltaY > 0) dismissOverlay();
+        });
+        let touchStartY = 0;
+        window.addEventListener('touchstart', (e) => {
+            touchStartY = e.touches[0].clientY;
+        });
+        window.addEventListener('touchmove', (e) => {
+            let currentY = e.touches[0].clientY;
+            if (touchStartY - currentY > 50) dismissOverlay();
+        });
     });
 </script>
