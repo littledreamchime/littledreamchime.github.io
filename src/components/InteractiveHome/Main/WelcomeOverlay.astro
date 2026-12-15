@@ -32,11 +32,11 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         <div class="whisper-halo"></div>
 
         <div id="welcome-minimal-content" class="minimal-content">
-            <div id="welcome-ring-anchor" class="minimal-ring-slot anim-in"></div>
-            <div id="welcome-filament-wrap" class="minimal-filament-wrap anim-in-d1">
+            <div id="welcome-ring-anchor" class="minimal-ring-slot"></div>
+            <div id="welcome-filament-wrap" class="minimal-filament-wrap">
                 <div id="welcome-filament" class="minimal-filament"></div>
             </div>
-            <div id="welcome-word" class="minimal-word anim-in-d2">WELCOME</div>
+            <div id="welcome-word" class="minimal-word">WELCOME</div>
         </div>
     </div>
 
@@ -99,17 +99,6 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         pointer-events: none;
     }
 
-    @keyframes welcomeFadeUp {
-        from {
-            opacity: 0;
-            transform: translateY(8px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
     .minimal-content {
         position: relative;
         z-index: 2;
@@ -134,7 +123,11 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         background: rgba(255, 255, 255, 0.08);
         position: relative;
         overflow: hidden;
-        transition: opacity 0.14s ease, filter 0.14s ease;
+        opacity: 0;
+        transform: translateY(5px);
+        transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                    filter 0.14s ease;
     }
 
     .minimal-filament {
@@ -157,23 +150,24 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         color: rgba(237, 233, 254, 0.88);
         text-transform: uppercase;
         text-shadow: 0 0 16px rgba(167, 139, 250, 0.45);
-        transition: opacity 0.14s ease, filter 0.14s ease;
+        opacity: 0;
+        transform: translateY(5px);
+        transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                    filter 0.14s ease;
+    }
+
+    .minimal-filament-wrap.revealed,
+    .minimal-word.revealed {
+        opacity: 1;
+        transform: translateY(0);
     }
 
     .outer-dissolved {
         opacity: 0 !important;
         filter: blur(2px);
         pointer-events: none;
-    }
-
-    .anim-in {
-        animation: welcomeFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-    .anim-in-d1 {
-        animation: welcomeFadeUp 0.45s 0.06s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-    .anim-in-d2 {
-        animation: welcomeFadeUp 0.45s 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transition: opacity 0.14s ease, filter 0.14s ease !important;
     }
 
     /* =========================================
@@ -321,7 +315,9 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
            Prismatic Crystal Configuration (星晶折射)
         ========================================================= */
         const CFG = {
-            introMs: 540,
+            soloSpinMs: 160,
+            revealFadeMs: 260,
+            introMs: 740,
             siphonMs: 670,
             minTensionMs: 360,
             hitStopMs: 95,
@@ -372,10 +368,15 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
         // Reduced-motion accessibility fallback
         const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         if (prefersReducedMotion) {
-            liveCounter.style.opacity = '1';
             liveCounter.style.left = '50%';
             liveCounter.style.top = '50%';
             liveCounter.style.transform = 'translate(-50%, -50%) scale(0.5)';
+            liveCounter.style.transition = 'opacity 0.26s ease';
+            setTimeout(() => {
+                liveCounter.style.opacity = '1';
+                filamentWrap.classList.add('revealed');
+                wordEl.classList.add('revealed');
+            }, 160);
             preloadAssets((pct) => {
                 const p = Math.round(pct);
                 liveNum.textContent = String(p).padStart(2, '0');
@@ -838,6 +839,7 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
             crystalMorph: 0,
             tensionSmooth: 0,
             flashAlpha: 0,
+            introRevealed: false,
             dismissNotified: false,
 
             siphonParticles: [] as SiphonParticle[],
@@ -893,8 +895,18 @@ const allPreloadUrls = [...autoPreloadDevlogUrls, ...autoPreloadBlogUrls];
                 filamentFill.style.width = `${Math.max(16, shownPct)}%`;
                 wordEl.textContent = isLoaded ? 'READY' : 'WELCOME';
 
-                const introFade = clamp01(fx.phaseT / 260);
-                setCounterVisual(fx.ringX, fx.ringY, fx.curNumScale, introFade);
+                // Frame 0: ONLY the spinning ring is visible.
+                // After soloSpinMs (160ms), progress counter, filament & WELCOME fade in smoothly over 260ms!
+                if (!fx.introRevealed && fx.phaseT >= CFG.soloSpinMs) {
+                    fx.introRevealed = true;
+                    filamentWrap.classList.add('revealed');
+                    wordEl.classList.add('revealed');
+                }
+                const revealAlpha =
+                    fx.phaseT < CFG.soloSpinMs
+                        ? 0
+                        : easeOutCubic(clamp01((fx.phaseT - CFG.soloSpinMs) / CFG.revealFadeMs));
+                setCounterVisual(fx.ringX, fx.ringY, fx.curNumScale, revealAlpha);
 
                 fx.ringAngle += (4.4 + Math.sin(now * 0.005) * 1.0) * dt;
                 drawOpticalRingBloom(fx.ringX, fx.ringY, fx.ringR, fx.glowLevel, 0);
