@@ -7,6 +7,7 @@ import YoutubeIcon from '../.././icons/YoutubeIcon.astro'
 import XIcon from '../.././icons/XIcon.astro';
 import GithubIcon from '../.././icons/GithubIcon.astro';
 import MenuIcon from '../.././icons/MenuIcon.astro'
+import EnterEditorButton from '../../EnterEditorButton.astro';
 import { ANIMATION_TIMES } from '../../../config';
 const headerShow=`${ANIMATION_TIMES.HEADER_SHOW}ms`;
 const littleTime=`${ANIMATION_TIMES.NO_ZOOM_LITTLE_WAIT}ms`;
@@ -49,6 +50,7 @@ const littleTime=`${ANIMATION_TIMES.NO_ZOOM_LITTLE_WAIT}ms`;
 				<GithubIcon/>				
 			</a>
 		</div>
+		<EnterEditorButton class="enter-Editor-Button" />
 	</div>
 </header>
 <style define:vars={{headerShow,littleTime}}>
