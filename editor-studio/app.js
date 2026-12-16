@@ -769,18 +769,20 @@
           id: smUid('sk'),
           name: '美术',
           color: '#f472b6',
+          label: '小有所成',
           segments: [
-            { id: smUid('seg'), delta: 12, date: '2025-08', reason: 'Blender 3D 建模基础与低多边形拓扑训练', color: '' },
-            { id: smUid('seg'), delta: 8, date: '2026-01', reason: '完成《Sword 3D Model》PBR 贴图与打光实践', color: '' },
+            { id: smUid('seg'), delta: 12, date: '', reason: 'Blender 3D 建模基础与低多边形拓扑训练', color: '' },
+            { id: smUid('seg'), delta: 8, date: '', reason: '完成《Sword 3D Model》PBR 贴图与打光实践', color: '' },
           ],
         },
         {
           id: smUid('sk'),
           name: '代码',
           color: '#8b5cf6',
+          label: '初窥门径',
           segments: [
-            { id: smUid('seg'), delta: 6, date: '2025-11', reason: '使用 Astro + TypeScript 搭建个人交互博客', color: '' },
-            { id: smUid('seg'), delta: 4, date: '2026-03', reason: '编写本地 Dreamchime Studio 所见即所得编辑器', color: '' },
+            { id: smUid('seg'), delta: 6, date: '', reason: '使用 Astro + TypeScript 搭建个人交互博客', color: '' },
+            { id: smUid('seg'), delta: 4, date: '', reason: '编写本地 Dreamchime Studio 所见即所得编辑器', color: '' },
           ],
         },
       ],
@@ -794,7 +796,8 @@
     if (data.subtitle) lines.push(`subtitle: ${data.subtitle}`);
     if (lines.length) lines.push('');
     (data.skills || []).forEach((sk) => {
-      lines.push(`- ${sk.name || '未命名能力'} | ${sk.color || '#8b5cf6'}`);
+      const labelPart = (sk.label || '').trim() ? ` | ${sk.label.trim()}` : '';
+      lines.push(`- ${sk.name || '未命名能力'} | ${sk.color || '#8b5cf6'}${labelPart}`);
       (sk.segments || []).forEach((seg) => {
         const dt = (seg.date || '').trim();
         const customC = seg.color ? ` | ${seg.color}` : '';
@@ -827,10 +830,19 @@
       if (t.startsWith('- ')) {
         const parts = t.slice(2).split('|').map((s) => s.trim());
         const fallbackColor = SKILL_COLOR_PRESETS[next.skills.length % SKILL_COLOR_PRESETS.length].hex;
+        let color = fallbackColor;
+        let label = '';
+        if (parts[1] && /^#[0-9a-f]{3,6}$/i.test(parts[1])) {
+          color = parts[1];
+          label = parts[2] || '';
+        } else {
+          label = parts[1] || '';
+        }
         curSkill = {
           id: smUid('sk'),
           name: parts[0] || '未命名能力',
-          color: /^#[0-9a-f]{3,6}$/i.test(parts[1] || '') ? parts[1] : fallbackColor,
+          color,
+          label,
           segments: [],
         };
         next.skills.push(curSkill);
@@ -887,10 +899,6 @@
         <span class="mono" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22);color:${escAttr(color)};border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>
       </div>
       <div style="font-size:12px;line-height:1.55;color:#e2e8f0;word-break:break-word;">${escHtml(d.reason)}</div>
-      <div class="mono" style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(167,139,250,0.18);display:flex;align-items:center;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.72);">
-        <span>进度区间 ${escHtml(d.from)}% → ${escHtml(d.to)}%</span>
-        <span>${d.date ? escHtml(d.date) : '里程碑'}</span>
-      </div>
     `;
     studioSkillTooltipEl.classList.toggle('is-pinned', pinned);
     studioSkillTooltipEl.classList.add('is-visible');
@@ -999,9 +1007,8 @@
     const blockKey = smUid('blk') + '-';
 
     const rowsHtml = (data.skills || []).map((sk, rowIdx) => {
-      const total = getSkillTotal(sk);
       const rgb = smHexToRgb(sk.color);
-      const totalStr = Number.isInteger(total) ? String(total) : total.toFixed(1);
+      const labelText = sk.label || '';
       return `
         <div class="sm-studio-row">
           <div class="sm-studio-name-col">
@@ -1016,8 +1023,8 @@
             </div>
             ${buildStudioSkillSegmentsHtml(sk, rowIdx, blockKey)}
           </div>
-          <div class="sm-studio-pct" style="color:${escAttr(sk.color)};text-shadow:0 0 12px rgba(${rgb.r},${rgb.g},${rgb.b},0.45);">
-            ${total > 100 ? '<span class="text-amber" title="超过100%">!</span> ' : ''}${totalStr}%
+          <div class="sm-studio-pct" style="color:${escAttr(sk.color)};text-shadow:0 0 12px rgba(${rgb.r},${rgb.g},${rgb.b},0.45);" title="${escAttr(labelText)}">
+            ${escHtml(labelText)}
           </div>
         </div>
       `;
@@ -2440,18 +2447,21 @@
     const wrap = document.getElementById('skill-modal-body');
     if (!wrap || !skill) return;
     const tot = getSkillTotal(skill);
-    const leftPct = wrap.querySelector(`[data-sk-select="${skill.id}"] [data-sk-pct]`);
-    if (leftPct) {
-      leftPct.textContent = `${tot}%`;
-      leftPct.style.color = tot > 100 ? '#fbbf24' : skill.color;
+    const leftLabel = wrap.querySelector(`[data-sk-select="${skill.id}"] [data-sk-pct]`);
+    if (leftLabel) {
+      leftLabel.textContent = (skill.label || '').trim() || `${tot}%`;
+      leftLabel.style.color = skill.color;
     }
     const activeTot = wrap.querySelector('[data-sk-active-total]');
     if (activeTot) {
-      activeTot.textContent = `当前累计：${tot}%${tot > 100 ? ' (超过100%)' : ''}`;
+      activeTot.textContent = `进度总占比：${tot}%${tot > 100 ? ' (超过100%)' : ''}`;
       activeTot.style.color = tot > 100 ? '#fbbf24' : skill.color;
     }
     const miniSummary = wrap.querySelector('[data-sk-mini-summary]');
-    if (miniSummary) miniSummary.textContent = `${skill.segments.length} 段 · 共 ${tot}%`;
+    if (miniSummary) {
+      miniSummary.textContent = (skill.label || '').trim() || `共 ${tot}%`;
+      miniSummary.style.color = skill.color;
+    }
 
     const miniTrack = wrap.querySelector('[data-sk-mini-track]');
     if (miniTrack) {
@@ -2507,7 +2517,7 @@
                     <div style="display:flex;align-items:center;gap:7px;min-width:0;">
                       <span class="sm-studio-dot" style="background:${escAttr(sk.color)};box-shadow:0 0 8px ${escAttr(sk.color)};"></span>
                       <span data-sk-left-name class="truncate" style="font-size:12px;font-weight:600;color:#fff;">${escHtml(sk.name)}</span>
-                      <span data-sk-pct class="mono" style="font-size:11.5px;color:${tot > 100 ? '#fbbf24' : sk.color};">${tot}%</span>
+                      <span data-sk-pct class="truncate" style="font-size:11.5px;color:${escAttr(sk.color)};">${escHtml((sk.label || '').trim() || `${tot}%`)}</span>
                     </div>
                     <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
                       <button data-sk-move="${escAttr(sk.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
@@ -2542,23 +2552,28 @@
                   <input data-sk-field="name" type="text" class="field-input" value="${escAttr(activeSkill.name)}" placeholder="例如：美术 / 代码" />
                 </div>
                 <div class="prop-group">
-                  <label class="prop-label">
-                    <span>主题色</span>
-                    <span data-sk-active-total class="mono" style="font-size:11px;color:${tot > 100 ? '#fbbf24' : activeSkill.color};">当前累计：${tot}%${tot > 100 ? ' (超过100%)' : ''}</span>
-                  </label>
-                  <div class="sk-color-row">
-                    <input data-sk-field="color" type="color" value="${escAttr(activeSkill.color)}" style="width:30px;height:28px;border-radius:6px;background:transparent;border:1px solid rgba(167,139,250,0.34);cursor:pointer;" />
-                    ${SKILL_COLOR_PRESETS.map((c) => `
-                      <button type="button" data-sk-pick-color="${c.hex}" title="${c.name}" class="sk-swatch ${activeSkill.color.toLowerCase() === c.hex ? 'is-act' : ''}" style="background:${c.hex};box-shadow:0 0 8px ${c.hex}66;"></button>
-                    `).join('')}
-                  </div>
+                  <label class="prop-label">右侧评价文字</label>
+                  <input data-sk-field="label" type="text" class="field-input" value="${escAttr(activeSkill.label || '')}" placeholder="例如：小有所成 / 初窥门径" />
+                </div>
+              </div>
+
+              <div class="prop-group">
+                <label class="prop-label">
+                  <span>主题色</span>
+                  <span data-sk-active-total class="mono" style="font-size:11px;color:${tot > 100 ? '#fbbf24' : activeSkill.color};">进度总占比：${tot}%${tot > 100 ? ' (超过100%)' : ''}</span>
+                </label>
+                <div class="sk-color-row">
+                  <input data-sk-field="color" type="color" value="${escAttr(activeSkill.color)}" style="width:30px;height:28px;border-radius:6px;background:transparent;border:1px solid rgba(167,139,250,0.34);cursor:pointer;" />
+                  ${SKILL_COLOR_PRESETS.map((c) => `
+                    <button type="button" data-sk-pick-color="${c.hex}" title="${c.name}" class="sk-swatch ${activeSkill.color.toLowerCase() === c.hex ? 'is-act' : ''}" style="background:${c.hex};box-shadow:0 0 8px ${c.hex}66;"></button>
+                  `).join('')}
                 </div>
               </div>
 
               <div class="sk-preview-box">
                 <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.7);">
                   <span>即时流光预览（可直接悬浮验证）</span>
-                  <span data-sk-mini-summary class="mono">${activeSkill.segments.length} 段 · 共 ${tot}%</span>
+                  <span data-sk-mini-summary style="font-weight:600;color:${escAttr(activeSkill.color)};">${escHtml((activeSkill.label || '').trim() || `共 ${tot}%`)}</span>
                 </div>
                 <div class="sm-studio-track" data-sm-track data-sk-mini-track>
                   <div class="sm-studio-ticks">
@@ -2584,7 +2599,6 @@
                         <span class="text-muted" style="font-size:11.5px;">涨幅</span>
                         <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="width:66px;padding:3px 6px;text-align:center;" value="${escAttr(seg.delta)}" />
                         <span class="mono" style="color:${escAttr(seg.color || activeSkill.color)};">%</span>
-                        <input data-seg-id="${escAttr(seg.id)}" data-seg-field="date" type="text" class="field-input mono" style="width:104px;padding:3px 8px;" value="${escAttr(seg.date || '')}" placeholder="2026-12" />
                       </div>
                       <div style="display:flex;align-items:center;gap:4px;">
                         <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" ${sIdx === 0 ? 'disabled' : ''}>↑</button>
@@ -2624,6 +2638,7 @@
           id: smUid('sk'),
           name: '新能力',
           color,
+          label: '初窥门径',
           segments: [{ id: smUid('seg'), delta: 10, date: '', reason: '记录这项能力的首次突破', color: '' }],
         };
         skillDraft.skills.push(nextSk);
@@ -2660,6 +2675,13 @@
           activeSkill.name = nameIn.value;
           const lbl = wrap.querySelector(`[data-sk-select="${activeSkill.id}"] [data-sk-left-name]`);
           if (lbl) lbl.textContent = activeSkill.name || '未命名能力';
+          updateSkillModalMiniBar(activeSkill);
+        };
+      }
+      const labelIn = wrap.querySelector('[data-sk-field="label"]');
+      if (labelIn) {
+        labelIn.oninput = () => {
+          activeSkill.label = labelIn.value;
           updateSkillModalMiniBar(activeSkill);
         };
       }

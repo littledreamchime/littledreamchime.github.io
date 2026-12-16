@@ -1492,7 +1492,7 @@ button {
 }
 .sm-studio-row {
   display: grid;
-  grid-template-columns: 94px minmax(0, 1fr) 54px;
+  grid-template-columns: 94px minmax(0, 1fr) 86px;
   align-items: center;
   gap: 12px;
   padding: 9px 0;
@@ -1626,10 +1626,11 @@ button {
 }
 .sm-studio-pct {
   text-align: right;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sm-studio-tooltip {
   position: fixed;
