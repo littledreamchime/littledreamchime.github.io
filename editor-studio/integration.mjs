@@ -754,40 +754,42 @@ export function dreamchimeEditorIntegration() {
               const doPush = Boolean(body.push);
               const logs = [];
 
-              // 1. Preflight astro build (ensures zero broken schema/images before commit!)
-              const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-              logs.push('▶ 运行 astro build 预检...');
-              try {
-                await execFileAsync(npmCmd, ['run', 'build'], {
-                  cwd: PROJECT_ROOT,
-                  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
-                  windowsHide: true,
-                  maxBuffer: 10 * 1024 * 1024,
-                });
-                logs.push('✓ astro build 通过 · Schema 与全部图片引用 0 错误');
-              } catch (buildErr) {
-                const detail = (buildErr.stderr || buildErr.stdout || buildErr.message || '').slice(-800);
-                logs.push('✕ astro build 失败，已中止推送：' + detail);
-                return sendJson(res, 500, { ok: false, logs, error: 'Build failed' });
-              }
-
-              // 2. Git stage & commit
+              // 1. Git stage & commit (skip local astro build preflight)
               const changesBefore = await getGitChanges();
-              if (changesBefore.length === 0) {
-                logs.push('ℹ 工作区干净，没有需要提交的变更');
-                return sendJson(res, 200, { ok: true, logs, gitChanges: [] });
+              if (changesBefore.length > 0) {
+                try {
+                  logs.push('▶ 正在暂存并提交变更 (git add & commit)...');
+                  await execFileAsync('git', ['add', '-A'], { cwd: PROJECT_ROOT, windowsHide: true });
+                  await execFileAsync('git', ['commit', '-m', commitMsg], { cwd: PROJECT_ROOT, windowsHide: true });
+                  logs.push(`✓ 已提交：${commitMsg}`);
+                } catch (commitErr) {
+                  const detail = (commitErr.stderr || commitErr.stdout || commitErr.message || '').trim();
+                  logs.push(`✕ Git 提交失败：${detail}`);
+                  return sendJson(res, 500, { ok: false, logs, error: 'Commit failed' });
+                }
+              } else {
+                logs.push('ℹ 工作区干净，无需新增提交');
+                if (!doPush) {
+                  return sendJson(res, 200, { ok: true, logs, gitChanges: [] });
+                }
               }
 
-              await execFileAsync('git', ['add', '-A'], { cwd: PROJECT_ROOT, windowsHide: true });
-              await execFileAsync('git', ['commit', '-m', commitMsg], { cwd: PROJECT_ROOT, windowsHide: true });
-              logs.push(`✓ 已提交：${commitMsg}`);
-
-              // 3. Optional push
+              // 2. Optional push
               if (doPush) {
-                logs.push('▶ 正在推送到远端 origin...');
-                await execFileAsync('git', ['push'], { cwd: PROJECT_ROOT, windowsHide: true });
-                logs.push('✓ 已成功推送到 GitHub！');
+                try {
+                  logs.push('▶ 正在推送到远端 origin...');
+                  const { stdout, stderr } = await execFileAsync('git', ['push'], { cwd: PROJECT_ROOT, windowsHide: true });
+                  const out = (stdout || stderr || '').trim();
+                  if (out) logs.push(out);
+                  logs.push('✓ 已成功推送到 GitHub！');
+                } catch (pushErr) {
+                  const detail = (pushErr.stderr || pushErr.stdout || pushErr.message || '').trim();
+                  logs.push(`✕ Git 推送失败：${detail}`);
+                  const gitChanges = await getGitChanges();
+                  return sendJson(res, 500, { ok: false, logs, gitChanges, error: 'Push failed' });
+                }
               }
+
               const gitChanges = await getGitChanges();
               return sendJson(res, 200, { ok: true, logs, gitChanges });
             }

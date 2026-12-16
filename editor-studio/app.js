@@ -2027,7 +2027,7 @@
     btnOk.disabled = true;
     btnCommit.disabled = true;
     log.classList.remove('hidden');
-    log.textContent = '▶ 正在运行 astro build 预检与 Git 操作，请稍候...';
+    log.textContent = push ? '▶ 正在执行 Git 提交并推送，请稍候...' : '▶ 正在执行 Git 提交，请稍候...';
     try {
       const res = await apiPost('/__editor_api/publish', {
         message: document.getElementById('pub-msg').value.trim(),
@@ -2036,11 +2036,12 @@
       log.textContent = (res.logs || []).join('\n');
       if (res.gitChanges) { GIT_CHANGES = res.gitChanges; updateHeader(); }
       document.getElementById('pub-count-txt').textContent = String(GIT_CHANGES.length);
-      showToast(push ? '构建校验通过并已推送到 GitHub！' : '构建校验通过并已提交！');
+      showToast(push ? '已成功提交并推送到 GitHub！' : '已成功提交到本地仓库！');
     } catch (err) {
       const logs = err.data?.logs ? err.data.logs.join('\n') : err.message;
       log.textContent = logs;
-      showToast('构建或推送失败，请查看日志');
+      if (err.data?.gitChanges) { GIT_CHANGES = err.data.gitChanges; updateHeader(); }
+      showToast('提交或推送失败，请查看日志');
     } finally {
       btnOk.disabled = false;
       btnCommit.disabled = false;

@@ -40,7 +40,7 @@
         <span>保存</span><span class="mono text-muted" style="font-size:11px;">Ctrl+S</span>
       </button>
       <button id="btn-publish" class="btn-primary-glow">
-        <span>校验并推送</span>
+        <span>提交并推送</span>
         <span id="change-badge" class="badge-count">0</span>
       </button>
       <button id="btn-toggle-right" class="glass-btn" title="展开 / 收起右侧面板">
@@ -306,12 +306,12 @@
   <div id="modal-publish" class="modal-backdrop hidden">
     <div class="modal-dialog lg glass-card">
       <div class="modal-head">
-        <h3>构建校验并推送到 GitHub</h3>
+        <h3>提交并推送到 GitHub</h3>
         <button class="close-modal icon-action-btn" data-target="modal-publish">✕</button>
       </div>
       <div class="modal-body">
         <div class="pub-stats-grid">
-          <div class="pub-stat-card"><div class="text-muted">本地构建预检</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">astro build</div></div>
+          <div class="pub-stat-card"><div class="text-muted">发布模式</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">直连 Git 推送</div></div>
           <div class="pub-stat-card"><div class="text-muted">线上 /editor</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">✓ 自动 404</div></div>
           <div class="pub-stat-card"><div class="text-muted">待提交文件</div><div id="pub-count-txt" class="mono" style="color:#fff;font-weight:600;margin-top:2px;">0</div></div>
         </div>
@@ -320,8 +320,8 @@
         <div id="pub-log" class="pub-log-box hidden"></div>
         <div class="modal-actions">
           <button class="close-modal glass-btn" data-target="modal-publish">关闭</button>
-          <button id="pub-commit-only" class="glass-btn">仅校验并 Commit</button>
-          <button id="pub-ok" class="btn-primary-glow">校验并 Commit &amp; Push</button>
+          <button id="pub-commit-only" class="glass-btn">仅 Commit</button>
+          <button id="pub-ok" class="btn-primary-glow">Commit &amp; Push</button>
         </div>
       </div>
     </div>
