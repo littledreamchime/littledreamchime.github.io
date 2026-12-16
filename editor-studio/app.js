@@ -778,7 +778,8 @@
     const out = Object.assign({}, seg);
     if (!out.id) out.id = smUid('seg');
     out.locked = Boolean(out.locked);
-    out.delta = Math.max(0.5, Math.min(100, Number(out.delta) || 5));
+    const rawDelta = Number(out.delta);
+    out.delta = Number.isFinite(rawDelta) ? Math.max(0, Math.min(100, rawDelta)) : 5;
     out.tag = out.tag ?? '';
     out.bindTo = out.locked ? (out.bindTo || '') : '';
     out.title = (out.title !== undefined && String(out.title).trim() !== '')
@@ -1035,7 +1036,7 @@
 
         const parts = working.split('|').map((s) => s.trim());
         const deltaM = parts[0].match(/[+~]?\s*(\d+(?:\.\d+)?)/);
-        const delta = deltaM ? Math.min(100, Math.max(0.5, Number(deltaM[1]))) : 5;
+        const delta = deltaM ? Math.min(100, Math.max(0, Number(deltaM[1]))) : 5;
         let tag = '';
         let title = '';
         let color = '';
@@ -1204,7 +1205,10 @@
   }
 
   function buildStudioSkillSegmentsHtml(sk, rowIdx = 0, keyPrefix = '') {
-    const { earned, locked, all } = getOrderedSkillSegments(sk);
+    const { earned: rawEarned, locked: rawLocked } = getOrderedSkillSegments(sk);
+    const earned = rawEarned.filter((s) => (Number(s.delta) || 0) > 0);
+    const locked = rawLocked.filter((s) => (Number(s.delta) || 0) > 0);
+    const all = [...earned, ...locked];
     const stats = getSkillStats(sk);
     const cappedScale = Math.max(100, stats.total);
     let runningPct = 0;
@@ -2858,13 +2862,15 @@
 
       const leftMiniBar = leftCard.querySelector('.sk-mini-bar');
       if (leftMiniBar) {
+        const visEarned = earned.filter((seg) => (Number(seg.delta) || 0) > 0);
+        const visLocked = locked.filter((seg) => (Number(seg.delta) || 0) > 0);
         leftMiniBar.innerHTML = [
-          ...earned.map((seg, sIdx) => {
+          ...visEarned.map((seg, sIdx) => {
             const w = (seg.delta / scale) * 100;
-            const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
+            const op = (0.62 + (sIdx / Math.max(1, visEarned.length)) * 0.38).toFixed(2);
             return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || skill.color)};opacity:${op};"></span>`;
           }),
-          ...locked.map((seg) => {
+          ...visLocked.map((seg) => {
             const w = (seg.delta / scale) * 100;
             return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
           }),
@@ -2983,15 +2989,21 @@
             </div>
           </div>
           <div class="sk-mini-bar">
-            ${earned.map((seg, sIdx) => {
-              const w = (seg.delta / scale) * 100;
-              const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
-              return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || sk.color)};opacity:${op};"></span>`;
-            }).join('')}
-            ${locked.map((seg) => {
-              const w = (seg.delta / scale) * 100;
-              return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
-            }).join('')}
+            ${(() => {
+              const visEarned = earned.filter((seg) => (Number(seg.delta) || 0) > 0);
+              const visLocked = locked.filter((seg) => (Number(seg.delta) || 0) > 0);
+              return [
+                ...visEarned.map((seg, sIdx) => {
+                  const w = (seg.delta / scale) * 100;
+                  const op = (0.62 + (sIdx / Math.max(1, visEarned.length)) * 0.38).toFixed(2);
+                  return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || sk.color)};opacity:${op};"></span>`;
+                }),
+                ...visLocked.map((seg) => {
+                  const w = (seg.delta / scale) * 100;
+                  return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
+                }),
+              ].join('');
+            })()}
           </div>
           <div class="mono" style="margin-top:6px;display:flex;justify-content:space-between;font-size:10.5px;color:rgba(196,181,253,0.56);">
             <span data-sk-left-earned>已达成 ${stats.earnedTotal}%</span>
@@ -3061,7 +3073,7 @@
                   </div>
                   <div class="prop-group">
                     <label class="prop-label">占比 (%)</label>
-                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(seg.delta)}" />
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(seg.delta)}" />
                   </div>
                 </div>
                 <div class="prop-group">
@@ -3162,7 +3174,7 @@
                   </div>
                   <div class="prop-group">
                     <label class="prop-label">占比 (%)</label>
-                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(seg.delta)}" />
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(seg.delta)}" />
                   </div>
                 </div>
                 <div class="prop-grid-2">
@@ -3531,8 +3543,10 @@
           const seg = activeSkill.segments.find((s) => s.id === inp.dataset.segId);
           if (!seg) return;
           const field = inp.dataset.segField;
-          if (field === 'delta') seg.delta = Math.max(0.5, Math.min(100, Number(inp.value) || 0));
-          else seg[field] = inp.value;
+          if (field === 'delta') {
+            const parsed = Number(inp.value);
+            seg.delta = Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 0;
+          } else seg[field] = inp.value;
 
           if (field === 'bindTo') {
             renderSkillModalBody(true);

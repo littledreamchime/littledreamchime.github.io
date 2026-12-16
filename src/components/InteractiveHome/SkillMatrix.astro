@@ -834,7 +834,7 @@ function serializeInitialProps(
 
 				const parts = working.split('|').map((s) => s.trim());
 				const deltaM = parts[0]?.match(/[+~]?\s*(\d+(?:\.\d+)?)/);
-				const delta = deltaM ? Math.min(100, Math.max(0.5, Number(deltaM[1]))) : 5;
+				const delta = deltaM ? Math.min(100, Math.max(0, Number(deltaM[1]))) : 5;
 				let tag = '';
 				let title = '';
 				let color = '';
@@ -899,8 +899,8 @@ function serializeInitialProps(
 
 		const rowsHtml = data.skills
 			.map((sk, rowIdx) => {
-				const earned = sk.segments.filter((s) => !s.locked);
-				const locked = sk.segments.filter((s) => s.locked);
+				const earned = sk.segments.filter((s) => !s.locked && (Number(s.delta) || 0) > 0);
+				const locked = sk.segments.filter((s) => s.locked && (Number(s.delta) || 0) > 0);
 				const ordered = [...earned, ...locked];
 				const total = ordered.reduce((acc, s) => acc + Math.max(0, Number(s.delta) || 0), 0);
 				const cappedScale = Math.max(100, total);
@@ -1241,7 +1241,7 @@ function serializeInitialProps(
 								rawId: '',
 								bindKey: '',
 								bindTo: String(seg.bindTo || ''),
-								delta: Number(seg.delta) || 5,
+								delta: Number.isFinite(Number(seg.delta)) ? Math.max(0, Math.min(100, Number(seg.delta))) : 5,
 								locked: Boolean(seg.locked),
 								tag: String(seg.tag || ''),
 								title: String(seg.title || seg.reason || ''),
