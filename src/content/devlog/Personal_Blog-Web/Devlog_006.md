@@ -7,7 +7,7 @@ heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Snipaste_2026
 
 --Language-- 中文 --Language--
 
-##### Duration：Dec 15 2026
+##### 时间：Dec 15 2026
 
 - 使用AI大人AntiGravity更新了新的欢迎界面，可以自动进入，以及炫酷的爆炸特效
 
@@ -21,7 +21,7 @@ heroImage: '../../../content/devlog/_images/Personal_Blog-Web/Icon/Snipaste_2026
 
 --Language-- English --Language--
 
-##### 时间：Dec 15 2026
+##### Duration：Dec 15 2026
 
 - Use Mr.AI(AntiGravity) to make my new welcome page, which can make visitor enter my blog automatically. It also helped me make the new explision effect! Cool!
 
