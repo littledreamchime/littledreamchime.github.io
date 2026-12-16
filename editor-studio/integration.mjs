@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
@@ -255,6 +255,123 @@ function walkAssets(dir, relPrefix, out) {
   }
 }
 
+function shellSingleQuote(str) {
+  return `'${String(str).replace(/'/g, `'\\''`)}'`;
+}
+
+async function getGitConfigValue(key) {
+  try {
+    const { stdout } = await execFileAsync('git', ['config', '--get', key], {
+      cwd: PROJECT_ROOT,
+      windowsHide: true,
+    });
+    return stdout.trim();
+  } catch {
+    return '';
+  }
+}
+
+async function findWindowsExe(exeName, fallbackDirs = []) {
+  if (process.platform !== 'win32') return '';
+  try {
+    const { stdout } = await execFileAsync('where.exe', [exeName], { windowsHide: true });
+    const first = stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l && fs.existsSync(l));
+    if (first) return first;
+  } catch {}
+
+  for (const dir of fallbackDirs) {
+    const candidate = path.join(dir, exeName);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return '';
+}
+
+const TORTOISE_FALLBACK_DIRS = [
+  'C:\\Program Files\\TortoiseGit\\bin',
+  'C:\\Program Files (x86)\\TortoiseGit\\bin',
+  'D:\\Program Files\\TortoiseGit\\bin',
+  'D:\\Work\\TortoiseGit\\bin',
+];
+
+async function getGitPublishMeta() {
+  let branch = '';
+  try {
+    const { stdout } = await execFileAsync('git', ['symbolic-ref', '--short', 'HEAD'], {
+      cwd: PROJECT_ROOT,
+      windowsHide: true,
+    });
+    branch = stdout.trim();
+  } catch {}
+
+  let remote = branch ? await getGitConfigValue(`branch.${branch}.remote`) : '';
+  if (!remote) {
+    try {
+      const { stdout } = await execFileAsync('git', ['remote'], {
+        cwd: PROJECT_ROOT,
+        windowsHide: true,
+      });
+      const remotes = stdout
+        .split(/\r?\n/)
+        .map((r) => r.trim())
+        .filter(Boolean);
+      remote = remotes.includes('origin') ? 'origin' : remotes[0] || '';
+    } catch {}
+  }
+
+  let puttyKeyFile = remote ? await getGitConfigValue(`remote.${remote}.puttykeyfile`) : '';
+  if (!puttyKeyFile) {
+    try {
+      const { stdout } = await execFileAsync(
+        'git',
+        ['config', '--get-regexp', '^remote\\..*\\.puttykeyfile$'],
+        { cwd: PROJECT_ROOT, windowsHide: true }
+      );
+      const line = stdout.split(/\r?\n/).find(Boolean);
+      if (line) {
+        const spaceIdx = line.indexOf(' ');
+        if (spaceIdx > 0) puttyKeyFile = line.slice(spaceIdx + 1).trim();
+      }
+    } catch {}
+  }
+
+  const [tortoisePlink, tortoiseProc] = await Promise.all([
+    findWindowsExe('TortoiseGitPlink.exe', TORTOISE_FALLBACK_DIRS),
+    findWindowsExe('TortoiseGitProc.exe', TORTOISE_FALLBACK_DIRS),
+  ]);
+
+  const puttyKeyExists = Boolean(puttyKeyFile && fs.existsSync(puttyKeyFile));
+  const pushChannel = tortoisePlink && puttyKeyFile ? 'tortoise-plink' : 'git-default';
+
+  return {
+    branch,
+    remote,
+    puttyKeyFile,
+    puttyKeyExists,
+    tortoisePlink,
+    tortoiseProc,
+    pushChannel,
+  };
+}
+
+function launchDetachedProcess(exePath, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exePath, args, {
+      cwd,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    child.once('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
 async function getGitChanges() {
   try {
     const { stdout } = await execFileAsync('git', ['status', '--porcelain', '-uall'], {
@@ -437,8 +554,8 @@ async function readWorkspaceState() {
     });
   }
 
-  const gitChanges = await getGitChanges();
-  return { blogFolders, devlogZones, docs, assets, gitChanges };
+  const [gitChanges, gitMeta] = await Promise.all([getGitChanges(), getGitPublishMeta()]);
+  return { blogFolders, devlogZones, docs, assets, gitChanges, gitMeta };
 }
 
 function isLocalhostRequest(req) {
@@ -751,7 +868,12 @@ export function dreamchimeEditorIntegration() {
             if (req.method === 'POST' && pathname === '/__editor_api/publish') {
               const body = await readJsonBody(req);
               const commitMsg = String(body.message || 'chore(content): update via Dreamchime Studio').trim();
-              const doPush = Boolean(body.push);
+              const mode =
+                body.mode === 'tortoise-gui' || body.mode === 'push' || body.mode === 'commit'
+                  ? body.mode
+                  : body.push
+                    ? 'push'
+                    : 'commit';
               const logs = [];
 
               // 1. Git stage & commit (skip local astro build preflight)
@@ -769,17 +891,43 @@ export function dreamchimeEditorIntegration() {
                 }
               } else {
                 logs.push('ℹ 工作区干净，无需新增提交');
-                if (!doPush) {
+                if (mode === 'commit') {
                   return sendJson(res, 200, { ok: true, logs, gitChanges: [] });
                 }
               }
 
-              // 2. Optional push
-              if (doPush) {
+              // 2a. Silent push (auto-reuse TortoiseGitPlink + puttykeyfile when configured)
+              if (mode === 'push') {
+                const gitMeta = await getGitPublishMeta();
+                const targetLabel = gitMeta.remote
+                  ? gitMeta.branch
+                    ? `${gitMeta.remote} (${gitMeta.branch})`
+                    : gitMeta.remote
+                  : '远端仓库';
                 try {
-                  logs.push('▶ 正在推送到远端 origin...');
-                  const { stdout, stderr } = await execFileAsync('git', ['push'], { cwd: PROJECT_ROOT, windowsHide: true });
-                  const out = (stdout || stderr || '').trim();
+                  let pushResult;
+                  if (gitMeta.tortoisePlink && gitMeta.puttyKeyFile) {
+                    if (!gitMeta.puttyKeyExists) {
+                      logs.push(`⚠ 未找到私钥文件：${gitMeta.puttyKeyFile}，仍将尝试推送...`);
+                    }
+                    const sshCmd = `${shellSingleQuote(toPosix(gitMeta.tortoisePlink))} -i ${shellSingleQuote(gitMeta.puttyKeyFile)}`;
+                    logs.push(`▶ 正在通过 TortoiseGitPlink (.ppk) 推送到 ${targetLabel}...`);
+                    pushResult = await execFileAsync('git', ['-c', 'ssh.variant=plink', 'push'], {
+                      cwd: PROJECT_ROOT,
+                      windowsHide: true,
+                      env: { ...process.env, GIT_SSH_COMMAND: sshCmd },
+                    });
+                  } else {
+                    logs.push(`▶ 正在推送到 ${targetLabel}...`);
+                    pushResult = await execFileAsync('git', ['push'], {
+                      cwd: PROJECT_ROOT,
+                      windowsHide: true,
+                    });
+                  }
+                  const out = [pushResult.stdout, pushResult.stderr]
+                    .map((s) => String(s || '').trim())
+                    .filter(Boolean)
+                    .join('\n');
                   if (out) logs.push(out);
                   logs.push('✓ 已成功推送到 GitHub！');
                 } catch (pushErr) {
@@ -790,8 +938,35 @@ export function dreamchimeEditorIntegration() {
                 }
               }
 
+              // 2b. Launch native TortoiseGit Push GUI dialog
+              if (mode === 'tortoise-gui') {
+                const gitMeta = await getGitPublishMeta();
+                if (!gitMeta.tortoiseProc) {
+                  logs.push('✕ 未找到 TortoiseGitProc.exe，请确认已安装 TortoiseGit 或已加入系统 PATH。');
+                  const gitChanges = await getGitChanges();
+                  return sendJson(res, 500, { ok: false, logs, gitChanges, error: 'TortoiseGitProc not found' });
+                }
+                try {
+                  await launchDetachedProcess(
+                    gitMeta.tortoiseProc,
+                    ['/command:push', `/path:${PROJECT_ROOT}`],
+                    PROJECT_ROOT
+                  );
+                  logs.push('✓ 已呼出 TortoiseGit 原生推送窗口，请在弹窗中确认推送。');
+                } catch (guiErr) {
+                  logs.push(`✕ 启动 TortoiseGit 失败：${guiErr?.message || String(guiErr)}`);
+                  const gitChanges = await getGitChanges();
+                  return sendJson(res, 500, { ok: false, logs, gitChanges, error: 'Launch TortoiseGit failed' });
+                }
+              }
+
               const gitChanges = await getGitChanges();
-              return sendJson(res, 200, { ok: true, logs, gitChanges });
+              return sendJson(res, 200, {
+                ok: true,
+                logs,
+                gitChanges,
+                launchedTortoise: mode === 'tortoise-gui',
+              });
             }
 
             return sendJson(res, 404, { error: 'Unknown editor API endpoint' });

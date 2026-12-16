@@ -42,6 +42,7 @@
   let DOCS = [];
   let ASSET_MAP = {}; // diskPath -> { path, size, mtime }
   let GIT_CHANGES = [];
+  let GIT_META = {};
   const folderOpenState = { WebApp: true, Artworks: true, 'Personal_Blog-Web': true, 'Border_Commander-Game': true };
 
   let activeDocId = null;
@@ -166,6 +167,7 @@
     DOCS = data.docs || [];
     ASSET_MAP = data.assets || {};
     GIT_CHANGES = data.gitChanges || [];
+    GIT_META = data.gitMeta || {};
 
     if (!preserveSelection || !DOCS.some((d) => d.id === activeDocId)) {
       activeDocId = DOCS[0]?.id || null;
@@ -2008,8 +2010,28 @@
     try {
       const fresh = await apiGet('/__editor_api/state');
       GIT_CHANGES = fresh.gitChanges || [];
+      GIT_META = fresh.gitMeta || {};
       updateHeader();
     } catch {}
+    const modeEl = document.getElementById('pub-mode-txt');
+    const btnTortoise = document.getElementById('pub-tortoise');
+    if (modeEl) {
+      if (GIT_META.pushChannel === 'tortoise-plink') {
+        const route = GIT_META.branch && GIT_META.remote ? `${GIT_META.branch} → ${GIT_META.remote}` : 'TortoiseGitPlink';
+        modeEl.textContent = 'TortoiseGitPlink (.ppk)';
+        modeEl.title = `${route} | ${GIT_META.puttyKeyFile || ''}`;
+      } else {
+        modeEl.textContent = 'Git 默认 SSH';
+        modeEl.title = '未检测到 puttykeyfile 或 TortoiseGitPlink，将使用默认 git push';
+      }
+    }
+    if (btnTortoise) {
+      const hasGui = Boolean(GIT_META.tortoiseProc);
+      btnTortoise.disabled = !hasGui;
+      btnTortoise.title = hasGui
+        ? '提交变更后呼出 TortoiseGit 原生推送窗口'
+        : '未检测到 TortoiseGitProc.exe';
+    }
     document.getElementById('pub-count-txt').textContent = String(GIT_CHANGES.length);
     document.getElementById('pub-diff').innerHTML = GIT_CHANGES.length
       ? GIT_CHANGES.map((c) => `<div class="${c.status === 'D' ? 'text-rose' : c.status === 'A' ? 'text-emerald' : 'text-amber'}">${escHtml(c.status)}  ${escHtml(c.path)}</div>`).join('')
@@ -2020,23 +2042,37 @@
     document.getElementById('modal-publish').classList.remove('hidden');
   };
 
-  async function runPublish(push) {
+  async function runPublish(mode) {
     const log = document.getElementById('pub-log');
     const btnOk = document.getElementById('pub-ok');
     const btnCommit = document.getElementById('pub-commit-only');
+    const btnTortoise = document.getElementById('pub-tortoise');
     btnOk.disabled = true;
     btnCommit.disabled = true;
+    if (btnTortoise) btnTortoise.disabled = true;
     log.classList.remove('hidden');
-    log.textContent = push ? '▶ 正在执行 Git 提交并推送，请稍候...' : '▶ 正在执行 Git 提交，请稍候...';
+    log.textContent =
+      mode === 'push'
+        ? '▶ 正在执行 Git 提交并静默推送，请稍候...'
+        : mode === 'tortoise-gui'
+          ? '▶ 正在提交变更并呼出 TortoiseGit 推送窗口...'
+          : '▶ 正在执行 Git 提交，请稍候...';
     try {
       const res = await apiPost('/__editor_api/publish', {
         message: document.getElementById('pub-msg').value.trim(),
-        push,
+        mode,
+        push: mode === 'push',
       });
       log.textContent = (res.logs || []).join('\n');
       if (res.gitChanges) { GIT_CHANGES = res.gitChanges; updateHeader(); }
       document.getElementById('pub-count-txt').textContent = String(GIT_CHANGES.length);
-      showToast(push ? '已成功提交并推送到 GitHub！' : '已成功提交到本地仓库！');
+      showToast(
+        mode === 'push'
+          ? '已成功提交并推送到 GitHub！'
+          : mode === 'tortoise-gui'
+            ? '已打开 TortoiseGit 推送窗口！'
+            : '已成功提交到本地仓库！'
+      );
     } catch (err) {
       const logs = err.data?.logs ? err.data.logs.join('\n') : err.message;
       log.textContent = logs;
@@ -2045,10 +2081,12 @@
     } finally {
       btnOk.disabled = false;
       btnCommit.disabled = false;
+      if (btnTortoise) btnTortoise.disabled = !GIT_META.tortoiseProc;
     }
   }
-  document.getElementById('pub-commit-only').onclick = () => runPublish(false);
-  document.getElementById('pub-ok').onclick = () => runPublish(true);
+  document.getElementById('pub-commit-only').onclick = () => runPublish('commit');
+  document.getElementById('pub-tortoise').onclick = () => runPublish('tortoise-gui');
+  document.getElementById('pub-ok').onclick = () => runPublish('push');
 
   window.addEventListener('beforeunload', (e) => {
     if (DOCS.some((d) => d.dirty)) {

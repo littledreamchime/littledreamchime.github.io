@@ -221,7 +221,30 @@ button {
   filter: brightness(1.08);
   box-shadow: 0 0 26px rgba(168, 85, 247, 0.65);
 }
-.btn-primary-glow:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary-glow:disabled,
+.glass-btn:disabled,
+.btn-tortoise:disabled { opacity: 0.52; cursor: not-allowed; pointer-events: none; }
+.btn-tortoise {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  color: #a7f3d0;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+}
+.btn-tortoise:hover {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: rgba(110, 231, 183, 0.65);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.28);
+}
 .btn-danger {
   background: rgba(244, 63, 94, 0.85);
   color: #ffffff;
@@ -1176,7 +1199,7 @@ button {
 }
 .modal-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #ffffff; }
 .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 12px; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 
 .kind-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .new-kind-btn {

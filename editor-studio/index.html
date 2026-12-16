@@ -311,7 +311,7 @@
       </div>
       <div class="modal-body">
         <div class="pub-stats-grid">
-          <div class="pub-stat-card"><div class="text-muted">发布模式</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">直连 Git 推送</div></div>
+          <div class="pub-stat-card"><div class="text-muted">推送通道</div><div id="pub-mode-txt" class="text-emerald" style="font-weight:600;margin-top:2px;">TortoiseGitPlink</div></div>
           <div class="pub-stat-card"><div class="text-muted">线上 /editor</div><div class="text-emerald" style="font-weight:600;margin-top:2px;">✓ 自动 404</div></div>
           <div class="pub-stat-card"><div class="text-muted">待提交文件</div><div id="pub-count-txt" class="mono" style="color:#fff;font-weight:600;margin-top:2px;">0</div></div>
         </div>
@@ -321,7 +321,8 @@
         <div class="modal-actions">
           <button class="close-modal glass-btn" data-target="modal-publish">关闭</button>
           <button id="pub-commit-only" class="glass-btn">仅 Commit</button>
-          <button id="pub-ok" class="btn-primary-glow">Commit &amp; Push</button>
+          <button id="pub-tortoise" class="btn-tortoise" title="提交变更后呼出 TortoiseGit 原生推送窗口">🐢 TortoiseGit 弹窗</button>
+          <button id="pub-ok" class="btn-primary-glow" title="提交变更并通过 TortoiseGitPlink (.ppk) 静默直推">Commit &amp; Push</button>
         </div>
       </div>
     </div>
