@@ -105,7 +105,38 @@
             <span>🖼 上传图片</span>
             <input id="file-img-upload" type="file" accept="image/*" class="hidden" />
           </label>
-          <button id="btn-insert-yt" class="btn-accent-fuchsia">🎬 + YouTube</button>
+          <div id="comp-dropdown-wrap" class="comp-dropdown-wrap">
+            <button id="btn-add-comp" type="button" class="btn-accent-comp" aria-haspopup="menu" aria-expanded="false" title="插入页面自定义组件">
+              <span>🧩 + 添加组件</span>
+              <span id="comp-dropdown-caret" class="comp-caret">▾</span>
+            </button>
+            <div id="comp-dropdown-menu" class="comp-dropdown-menu hidden" role="menu">
+              <div class="comp-dropdown-head">
+                <span>选择要插入的页面组件</span>
+                <span class="mono">2 可用</span>
+              </div>
+              <button id="btn-insert-yt" type="button" class="comp-dropdown-item" role="menuitem">
+                <span class="comp-item-icon comp-item-icon--yt">🎬</span>
+                <span class="comp-item-text">
+                  <span class="comp-item-title">
+                    <span>YouTube 视频卡片</span>
+                    <span class="mono comp-item-tag comp-item-tag--yt">YouTube</span>
+                  </span>
+                  <span class="comp-item-desc">懒加载封面与一键播放嵌入</span>
+                </span>
+              </button>
+              <button id="btn-insert-skill" type="button" class="comp-dropdown-item" role="menuitem">
+                <span class="comp-item-icon comp-item-icon--skill">📊</span>
+                <span class="comp-item-text">
+                  <span class="comp-item-title">
+                    <span>个人能力评价条</span>
+                    <span class="mono comp-item-tag comp-item-tag--skill">SkillMatrix</span>
+                  </span>
+                  <span class="comp-item-desc">分段流光进度条，悬浮查看成长原因</span>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
         <div class="toolbar-tip hide-xl">
           直接 Ctrl+V 贴图自动落盘 · 点进标题/高亮/代码块自动显示语法符号
@@ -302,6 +333,28 @@
       </div>
     </div>
   </div>
+
+  <div id="modal-skill" class="modal-backdrop hidden">
+    <div class="modal-dialog xl glass-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="skill-modal-title">插入个人能力评价组件</h3>
+          <div class="text-muted" style="font-size:11px;margin-top:2px;">配置能力条目、分段涨幅与成长原因，保存后同步为 <code class="inline-chip">```skills</code> 代码块</div>
+        </div>
+        <button class="close-modal icon-action-btn" data-target="modal-skill">✕</button>
+      </div>
+      <div id="skill-modal-body" class="modal-body skill-modal-scroll"></div>
+      <div class="skill-modal-foot">
+        <span class="text-muted" style="font-size:11px;">支持在预览条中直接悬浮或点击分段检验提示内容</span>
+        <div class="modal-actions" style="padding-top:0;">
+          <button class="close-modal glass-btn" data-target="modal-skill">取消</button>
+          <button id="skill-confirm" class="btn-primary-glow">确认写入文档</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sm-studio-tooltip" class="sm-studio-tooltip" role="tooltip"></div>
 
   <div id="modal-publish" class="modal-backdrop hidden">
     <div class="modal-dialog lg glass-card">

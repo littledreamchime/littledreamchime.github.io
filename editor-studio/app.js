@@ -421,6 +421,18 @@
           syncCanvasToDoc();
         }
       }
+      if (activeLineEl.classList.contains('ob-codeblock')) {
+        const topVal = (activeLineEl.querySelector('.ob-code-fence-top')?.value || '').trim();
+        const lang = topVal.startsWith('```') ? topVal.slice(3).trim() : '';
+        if (/^(skills|skillmatrix)$/i.test(lang)) {
+          const bodyVal = activeLineEl.querySelector('.ob-code-body')?.value || '';
+          const parsed = parseSkillsDsl(bodyVal);
+          if (parsed) {
+            activeLineEl.replaceWith(createSkillMatrixBlock(parsed));
+            syncCanvasToDoc();
+          }
+        }
+      }
     }
 
     docCanvasEl.querySelectorAll('.ob-codeblock.is-active').forEach((cb) => {
@@ -706,6 +718,346 @@
     return div;
   }
 
+  /* =====================================================================
+     4B. SkillMatrix Component (DSL Parser, Shimmer Renderer & Tooltip)
+  ===================================================================== */
+  const SKILL_COLOR_PRESETS = [
+    { name: '粉玫', hex: '#f472b6' },
+    { name: '霓虹紫', hex: '#8b5cf6' },
+    { name: '赛博青', hex: '#38bdf8' },
+    { name: '翡翠绿', hex: '#34d399' },
+    { name: '琥珀金', hex: '#fbbf24' },
+    { name: '洋红', hex: '#e879f9' },
+    { name: '珊瑚橙', hex: '#fb923c' },
+  ];
+
+  function smUid(prefix) {
+    return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function smHexToRgb(hex) {
+    const clean = String(hex || '#8b5cf6').replace('#', '').trim();
+    const full = clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+    const n = parseInt(full, 16);
+    if (Number.isNaN(n)) return { r: 139, g: 92, b: 246 };
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function smShadeHex(hex, factor) {
+    const { r, g, b } = smHexToRgb(hex);
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+    if (factor >= 1) {
+      const t = Math.min(1, factor - 1);
+      return `rgb(${clamp(r + (255 - r) * t)}, ${clamp(g + (255 - g) * t)}, ${clamp(b + (255 - b) * t)})`;
+    }
+    return `rgb(${clamp(r * factor)}, ${clamp(g * factor)}, ${clamp(b * factor)})`;
+  }
+
+  function getSkillTotal(skill) {
+    return (skill.segments || []).reduce((acc, s) => acc + Math.max(0, Number(s.delta) || 0), 0);
+  }
+
+  function createDefaultSkillMatrixData() {
+    return {
+      title: '个人能力成长档案',
+      badge: 'SKILL MATRIX',
+      subtitle: '悬浮或点击任意流光分段，查看能力成长来源与涨幅',
+      skills: [
+        {
+          id: smUid('sk'),
+          name: '美术',
+          color: '#f472b6',
+          segments: [
+            { id: smUid('seg'), delta: 12, date: '2025-08', reason: 'Blender 3D 建模基础与低多边形拓扑训练', color: '' },
+            { id: smUid('seg'), delta: 8, date: '2026-01', reason: '完成《Sword 3D Model》PBR 贴图与打光实践', color: '' },
+          ],
+        },
+        {
+          id: smUid('sk'),
+          name: '代码',
+          color: '#8b5cf6',
+          segments: [
+            { id: smUid('seg'), delta: 6, date: '2025-11', reason: '使用 Astro + TypeScript 搭建个人交互博客', color: '' },
+            { id: smUid('seg'), delta: 4, date: '2026-03', reason: '编写本地 Dreamchime Studio 所见即所得编辑器', color: '' },
+          ],
+        },
+      ],
+    };
+  }
+
+  function serializeSkillsInnerDsl(data) {
+    const lines = [];
+    if (data.title) lines.push(`title: ${data.title}`);
+    if (data.badge) lines.push(`badge: ${data.badge}`);
+    if (data.subtitle) lines.push(`subtitle: ${data.subtitle}`);
+    if (lines.length) lines.push('');
+    (data.skills || []).forEach((sk) => {
+      lines.push(`- ${sk.name || '未命名能力'} | ${sk.color || '#8b5cf6'}`);
+      (sk.segments || []).forEach((seg) => {
+        const dt = (seg.date || '').trim();
+        const customC = seg.color ? ` | ${seg.color}` : '';
+        if (dt) lines.push(`  +${seg.delta}% | ${dt} | ${seg.reason || ''}${customC}`);
+        else lines.push(`  +${seg.delta}% | ${seg.reason || ''}${customC}`);
+      });
+    });
+    return lines.join('\n');
+  }
+
+  function serializeSkillsDsl(data) {
+    return `\`\`\`skills\n${serializeSkillsInnerDsl(data)}\n\`\`\``;
+  }
+
+  function parseSkillsDsl(rawText) {
+    const rawLines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    const next = {
+      title: '个人能力成长档案',
+      badge: 'SKILL MATRIX',
+      subtitle: '',
+      skills: [],
+    };
+    let curSkill = null;
+    for (const line of rawLines) {
+      const t = line.trim();
+      if (!t || t.startsWith('```')) continue;
+      if (/^title\s*:/i.test(t)) { next.title = t.replace(/^title\s*:/i, '').trim() || next.title; continue; }
+      if (/^badge\s*:/i.test(t)) { next.badge = t.replace(/^badge\s*:/i, '').trim() || next.badge; continue; }
+      if (/^subtitle\s*:/i.test(t)) { next.subtitle = t.replace(/^subtitle\s*:/i, '').trim(); continue; }
+      if (t.startsWith('- ')) {
+        const parts = t.slice(2).split('|').map((s) => s.trim());
+        const fallbackColor = SKILL_COLOR_PRESETS[next.skills.length % SKILL_COLOR_PRESETS.length].hex;
+        curSkill = {
+          id: smUid('sk'),
+          name: parts[0] || '未命名能力',
+          color: /^#[0-9a-f]{3,6}$/i.test(parts[1] || '') ? parts[1] : fallbackColor,
+          segments: [],
+        };
+        next.skills.push(curSkill);
+        continue;
+      }
+      if (t.startsWith('+') && curSkill) {
+        const parts = t.split('|').map((s) => s.trim());
+        const deltaM = parts[0].match(/\+?\s*(\d+(?:\.\d+)?)/);
+        const delta = deltaM ? Math.min(100, Math.max(0.5, Number(deltaM[1]))) : 5;
+        let date = '';
+        let reason = '';
+        let color = '';
+        if (parts.length >= 3) {
+          date = parts[1];
+          reason = parts[2];
+          if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
+        } else {
+          reason = parts[1] || '阶段成长记录';
+        }
+        curSkill.segments.push({ id: smUid('seg'), delta, date, reason, color });
+      }
+    }
+    return next.skills.length ? next : null;
+  }
+
+  let studioPinnedSegKey = null;
+  let studioHoveredTrack = null;
+  const studioSkillTooltipEl = document.getElementById('sm-studio-tooltip');
+
+  function hideStudioSkillTooltip(force = false) {
+    if (!studioSkillTooltipEl) return;
+    if (studioPinnedSegKey && !force) return;
+    if (force) studioPinnedSegKey = null;
+    studioSkillTooltipEl.classList.remove('is-visible', 'is-pinned');
+    if (studioHoveredTrack) {
+      studioHoveredTrack.classList.remove('has-hover');
+      studioHoveredTrack.querySelectorAll('.sm-studio-seg.is-hovered').forEach((s) => s.classList.remove('is-hovered'));
+      studioHoveredTrack = null;
+    }
+  }
+
+  function showStudioSkillTooltip(segEl, pinned = false) {
+    if (!studioSkillTooltipEl) return;
+    const d = segEl.dataset;
+    const color = d.skillColor || '#8b5cf6';
+    const rgb = smHexToRgb(color);
+    studioSkillTooltipEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <span class="sm-studio-dot" style="background:${escAttr(color)};box-shadow:0 0 8px rgba(${rgb.r},${rgb.g},${rgb.b},0.95);"></span>
+          <span class="truncate" style="font-size:12px;font-weight:600;color:#f3e8ff;">${escHtml(d.skillName)}</span>
+          <span class="mono" style="font-size:11px;color:rgba(196,181,253,0.62);">#${escHtml(d.segIdx)}/${escHtml(d.segCount)}</span>
+        </div>
+        <span class="mono" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22);color:${escAttr(color)};border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>
+      </div>
+      <div style="font-size:12px;line-height:1.55;color:#e2e8f0;word-break:break-word;">${escHtml(d.reason)}</div>
+      <div class="mono" style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(167,139,250,0.18);display:flex;align-items:center;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.72);">
+        <span>进度区间 ${escHtml(d.from)}% → ${escHtml(d.to)}%</span>
+        <span>${d.date ? escHtml(d.date) : '里程碑'}</span>
+      </div>
+    `;
+    studioSkillTooltipEl.classList.toggle('is-pinned', pinned);
+    studioSkillTooltipEl.classList.add('is-visible');
+
+    const rect = segEl.getBoundingClientRect();
+    const tw = studioSkillTooltipEl.offsetWidth || 276;
+    const th = studioSkillTooltipEl.offsetHeight || 108;
+    let left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(12, Math.min(window.innerWidth - tw - 12, left));
+    let top = rect.top - th - 10;
+    if (top < 12) top = rect.bottom + 10;
+    studioSkillTooltipEl.style.left = `${left}px`;
+    studioSkillTooltipEl.style.top = `${top}px`;
+  }
+
+  function wireStudioSkillSegments(container) {
+    container.querySelectorAll('.sm-studio-seg').forEach((seg) => {
+      const track = seg.closest('[data-sm-track]');
+      if (!track) return;
+      seg.addEventListener('mouseenter', () => {
+        if (studioPinnedSegKey) return;
+        if (studioHoveredTrack && studioHoveredTrack !== track) {
+          studioHoveredTrack.classList.remove('has-hover');
+          studioHoveredTrack.querySelectorAll('.sm-studio-seg.is-hovered').forEach((s) => s.classList.remove('is-hovered'));
+        }
+        studioHoveredTrack = track;
+        track.classList.add('has-hover');
+        track.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.toggle('is-hovered', s === seg));
+        showStudioSkillTooltip(seg, false);
+      });
+      seg.addEventListener('mouseleave', () => {
+        if (studioPinnedSegKey) return;
+        hideStudioSkillTooltip(false);
+      });
+      seg.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = seg.dataset.segKey;
+        if (studioPinnedSegKey === key) {
+          hideStudioSkillTooltip(true);
+          return;
+        }
+        hideStudioSkillTooltip(true);
+        studioPinnedSegKey = key;
+        studioHoveredTrack = track;
+        track.classList.add('has-hover');
+        seg.classList.add('is-hovered');
+        showStudioSkillTooltip(seg, true);
+      });
+    });
+  }
+
+  function buildStudioSkillSegmentsHtml(sk, rowIdx = 0, keyPrefix = '') {
+    const total = getSkillTotal(sk);
+    const cappedScale = Math.max(100, total);
+    let running = 0;
+    const count = (sk.segments || []).length;
+    return (sk.segments || []).map((seg, idx) => {
+      const d = Math.max(0, Number(seg.delta) || 0);
+      const fromPct = running;
+      running += d;
+      const widthPct = (d / cappedScale) * 100;
+      const baseHex = seg.color || sk.color || '#8b5cf6';
+      const sRgb = smHexToRgb(baseHex);
+      const stepFactor = count <= 1 ? 1.0 : 0.76 + (idx / (count - 1)) * 0.36;
+      const cDark = smShadeHex(baseHex, stepFactor * 0.84);
+      const cMid = smShadeHex(baseHex, Math.min(1.22, stepFactor * 1.12));
+      const cBright = smShadeHex(baseHex, Math.min(1.52, stepFactor * 1.42));
+      const sweepDelay = (rowIdx * 0.42 + (fromPct / 100) * 0.72).toFixed(2);
+      const flowDelay = (rowIdx * 0.6 + idx * 0.35).toFixed(2);
+      const breatheDelay = (rowIdx * 0.5).toFixed(2);
+      const isLast = idx === count - 1;
+      const segKey = `${keyPrefix}${sk.id || rowIdx}:${seg.id || idx}`;
+
+      return `
+        <button
+          type="button"
+          class="sm-studio-seg"
+          data-seg-key="${escAttr(segKey)}"
+          data-skill-name="${escAttr(sk.name)}"
+          data-skill-color="${escAttr(baseHex)}"
+          data-seg-idx="${idx + 1}"
+          data-seg-count="${count}"
+          data-delta="${escAttr(d)}"
+          data-from="${escAttr(Number.isInteger(fromPct) ? fromPct : fromPct.toFixed(1))}"
+          data-to="${escAttr(Number.isInteger(running) ? running : running.toFixed(1))}"
+          data-date="${escAttr(seg.date || '')}"
+          data-reason="${escAttr(seg.reason || '暂无原因说明')}"
+          style="
+            width:${widthPct}%;
+            --seg-rgb:${sRgb.r}, ${sRgb.g}, ${sRgb.b};
+            --sweep-delay:${sweepDelay}s;
+            --flow-delay:-${flowDelay}s;
+            --breathe-delay:-${breatheDelay}s;
+            background-image:linear-gradient(90deg, ${cDark} 0%, ${cMid} 36%, ${cBright} 56%, ${cMid} 80%, ${cDark} 100%);
+          "
+        >${isLast ? '<span class="sm-studio-tip"></span>' : ''}</button>
+      `;
+    }).join('');
+  }
+
+  function createSkillMatrixBlock(data) {
+    const div = document.createElement('div');
+    div.className = 'ob-embed';
+    div.dataset.block = 'skills';
+    div.dataset.skillJson = JSON.stringify(data);
+    const blockKey = smUid('blk') + '-';
+
+    const rowsHtml = (data.skills || []).map((sk, rowIdx) => {
+      const total = getSkillTotal(sk);
+      const rgb = smHexToRgb(sk.color);
+      const totalStr = Number.isInteger(total) ? String(total) : total.toFixed(1);
+      return `
+        <div class="sm-studio-row">
+          <div class="sm-studio-name-col">
+            <span class="sm-studio-dot" style="background:${escAttr(sk.color)};box-shadow:0 0 10px rgba(${rgb.r},${rgb.g},${rgb.b},0.9);"></span>
+            <span class="sm-studio-name" title="${escAttr(sk.name)}">${escHtml(sk.name)}</span>
+          </div>
+          <div class="sm-studio-track" data-sm-track>
+            <div class="sm-studio-ticks">
+              <span class="sm-studio-tick" style="left:25%;"></span>
+              <span class="sm-studio-tick" style="left:50%;"></span>
+              <span class="sm-studio-tick" style="left:75%;"></span>
+            </div>
+            ${buildStudioSkillSegmentsHtml(sk, rowIdx, blockKey)}
+          </div>
+          <div class="sm-studio-pct" style="color:${escAttr(sk.color)};text-shadow:0 0 12px rgba(${rgb.r},${rgb.g},${rgb.b},0.45);">
+            ${total > 100 ? '<span class="text-amber" title="超过100%">!</span> ' : ''}${totalStr}%
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    div.innerHTML = `
+      <div class="sm-studio-card">
+        <div class="sm-embed-actions">
+          <button type="button" class="sm-act-edit btn-primary-glow" style="padding:2px 9px;font-size:11px;">✎ 编辑条目</button>
+          <button type="button" class="sm-act-raw glass-btn xs" style="background:rgba(10,6,20,0.82);">&lt;/&gt; 源码</button>
+        </div>
+        <div class="sm-studio-head">
+          <div class="sm-studio-head-top">
+            <span class="sm-studio-hud">${escHtml(data.badge || 'SKILL MATRIX')}</span>
+            <span class="sm-studio-title">${escHtml(data.title || '个人能力成长档案')}</span>
+          </div>
+          ${data.subtitle ? `<div class="sm-studio-sub">${escHtml(data.subtitle)}</div>` : ''}
+        </div>
+        <div>${rowsHtml}</div>
+      </div>
+    `;
+
+    wireStudioSkillSegments(div);
+    div.querySelector('.sm-act-edit').onclick = (e) => {
+      e.stopPropagation();
+      openSkillModal(div);
+    };
+    div.querySelector('.sm-act-raw').onclick = (e) => {
+      e.stopPropagation();
+      const cb = createCodeBlock('skills', serializeSkillsInnerDsl(data));
+      div.replaceWith(cb);
+      setActiveBlock(cb);
+      cb.querySelector('.ob-code-body').focus();
+      syncCanvasToDoc();
+      showToast('已转为 ```skills 源码块（移出焦点自动重新渲染为能力卡片）');
+    };
+
+    return div;
+  }
+
   function loadMarkdownIntoCanvas(doc, md) {
     docCanvasEl.innerHTML = '';
     activeLineEl = null;
@@ -724,7 +1076,16 @@
           codeLang = trimmed.slice(3).trim();
           codeBuf = [];
         } else {
-          docCanvasEl.appendChild(createCodeBlock(codeLang, codeBuf.join('\n')));
+          const codeBody = codeBuf.join('\n');
+          if (/^(skills|skillmatrix)$/i.test(codeLang)) {
+            const parsed = parseSkillsDsl(codeBody);
+            if (parsed) {
+              docCanvasEl.appendChild(createSkillMatrixBlock(parsed));
+              inCode = false;
+              continue;
+            }
+          }
+          docCanvasEl.appendChild(createCodeBlock(codeLang, codeBody));
           inCode = false;
         }
         continue;
@@ -741,7 +1102,16 @@
       docCanvasEl.appendChild(createTextLineBlock(line));
     }
 
-    if (inCode) docCanvasEl.appendChild(createCodeBlock(codeLang, codeBuf.join('\n')));
+    if (inCode) {
+      const codeBody = codeBuf.join('\n');
+      if (/^(skills|skillmatrix)$/i.test(codeLang)) {
+        const parsed = parseSkillsDsl(codeBody);
+        if (parsed) docCanvasEl.appendChild(createSkillMatrixBlock(parsed));
+        else docCanvasEl.appendChild(createCodeBlock(codeLang, codeBody));
+      } else {
+        docCanvasEl.appendChild(createCodeBlock(codeLang, codeBody));
+      }
+    }
 
     if (!docCanvasEl.lastElementChild || docCanvasEl.lastElementChild.dataset.block !== 'line') {
       docCanvasEl.appendChild(createTextLineBlock('', '继续写作，或按 Ctrl+V 直接粘贴截图...'));
@@ -763,6 +1133,12 @@
         chunks.push(`[${el.dataset.title}](${el.dataset.url})`);
       } else if (kind === 'image') {
         chunks.push(`![${el.dataset.alt}](${el.dataset.src})`);
+      } else if (kind === 'skills') {
+        try {
+          chunks.push(serializeSkillsDsl(JSON.parse(el.dataset.skillJson || '{}')));
+        } catch {
+          /* ignore malformed block */
+        }
       }
     }
     return chunks.join('\n\n');
@@ -957,6 +1333,9 @@
   ===================================================================== */
   let activeEmbedEl = null;
   let ytEditEl = null;
+  let skillEditEl = null;
+  let skillDraft = null;
+  let skillSelectedId = null;
 
   function hideAllContextMenus() {
     document.getElementById('text-ctx-menu').classList.add('hidden');
@@ -964,7 +1343,10 @@
   }
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.ctx-menu')) hideAllContextMenus();
+    if (!e.target.closest('.sm-studio-seg') && !e.target.closest('#sm-studio-tooltip')) hideStudioSkillTooltip(true);
+    if (!e.target.closest('#comp-dropdown-wrap')) setCompDropdownOpen(false);
   });
+  window.addEventListener('scroll', () => hideStudioSkillTooltip(true), true);
 
   function positionMenu(menu, x, y) {
     menu.classList.remove('hidden');
@@ -981,11 +1363,17 @@
     if (embed) {
       e.preventDefault();
       activeEmbedEl = embed;
-      const label = embed.dataset.block === 'youtube'
-        ? `🎬 YouTube · ${embed.dataset.title}`
-        : `🖼 图片 · ${embed.dataset.alt || embed.dataset.src.split('/').pop()}`;
+      let label = `🖼 图片 · ${embed.dataset.alt || (embed.dataset.src || '').split('/').pop()}`;
+      if (embed.dataset.block === 'youtube') {
+        label = `🎬 YouTube · ${embed.dataset.title}`;
+      } else if (embed.dataset.block === 'skills') {
+        let skTitle = '个人能力评价';
+        try { skTitle = JSON.parse(embed.dataset.skillJson || '{}').title || skTitle; } catch {}
+        label = `📊 SkillMatrix · ${skTitle}`;
+      }
       document.getElementById('comp-ctx-header').textContent = label;
-      document.getElementById('comp-ctx-edit').classList.toggle('hidden', embed.dataset.block !== 'youtube');
+      const isEditable = embed.dataset.block === 'youtube' || embed.dataset.block === 'skills';
+      document.getElementById('comp-ctx-edit').classList.toggle('hidden', !isEditable);
       positionMenu(document.getElementById('comp-ctx-menu'), e.clientX, e.clientY);
       return;
     }
@@ -1035,6 +1423,19 @@
   };
   document.getElementById('comp-ctx-source').onclick = () => {
     if (!activeEmbedEl) return;
+    if (activeEmbedEl.dataset.block === 'skills') {
+      let data = createDefaultSkillMatrixData();
+      try { data = JSON.parse(activeEmbedEl.dataset.skillJson || '{}'); } catch {}
+      const cb = createCodeBlock('skills', serializeSkillsInnerDsl(data));
+      activeEmbedEl.replaceWith(cb);
+      activeEmbedEl = null;
+      hideAllContextMenus();
+      setActiveBlock(cb);
+      cb.querySelector('.ob-code-body').focus();
+      syncCanvasToDoc();
+      showToast('已转为 ```skills 源码块（移出焦点自动重新渲染为能力卡片）');
+      return;
+    }
     const md = activeEmbedEl.dataset.block === 'youtube'
       ? `[${activeEmbedEl.dataset.title}](${activeEmbedEl.dataset.url})`
       : `![${activeEmbedEl.dataset.alt}](${activeEmbedEl.dataset.src})`;
@@ -1063,15 +1464,27 @@
   };
   document.getElementById('comp-ctx-copy').onclick = () => {
     if (!activeEmbedEl) return;
-    const md = activeEmbedEl.dataset.block === 'youtube'
-      ? `[${activeEmbedEl.dataset.title}](${activeEmbedEl.dataset.url})`
-      : `![${activeEmbedEl.dataset.alt}](${activeEmbedEl.dataset.src})`;
+    let md = '';
+    if (activeEmbedEl.dataset.block === 'skills') {
+      try { md = serializeSkillsDsl(JSON.parse(activeEmbedEl.dataset.skillJson || '{}')); } catch {}
+    } else if (activeEmbedEl.dataset.block === 'youtube') {
+      md = `[${activeEmbedEl.dataset.title}](${activeEmbedEl.dataset.url})`;
+    } else {
+      md = `![${activeEmbedEl.dataset.alt}](${activeEmbedEl.dataset.src})`;
+    }
     navigator.clipboard?.writeText(md);
     hideAllContextMenus();
     showToast('已复制组件 Markdown');
   };
   document.getElementById('comp-ctx-edit').onclick = () => {
-    if (!activeEmbedEl || activeEmbedEl.dataset.block !== 'youtube') return;
+    if (!activeEmbedEl) return;
+    if (activeEmbedEl.dataset.block === 'skills') {
+      const target = activeEmbedEl;
+      hideAllContextMenus();
+      openSkillModal(target);
+      return;
+    }
+    if (activeEmbedEl.dataset.block !== 'youtube') return;
     ytEditEl = activeEmbedEl;
     document.getElementById('yt-modal-title').textContent = '编辑 YouTube 视频卡片';
     document.getElementById('yt-url-in').value = activeEmbedEl.dataset.url;
@@ -1872,6 +2285,8 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       hideAllContextMenus();
+      hideStudioSkillTooltip(true);
+      setCompDropdownOpen(false);
       document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
     }
   });
@@ -1957,7 +2372,26 @@
     }
   };
 
+  function setCompDropdownOpen(open) {
+    const btn = document.getElementById('btn-add-comp');
+    const menu = document.getElementById('comp-dropdown-menu');
+    if (!btn || !menu) return;
+    menu.classList.toggle('hidden', !open);
+    btn.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+  }
+
+  const addCompBtn = document.getElementById('btn-add-comp');
+  if (addCompBtn) {
+    addCompBtn.onclick = (e) => {
+      e.stopPropagation();
+      const menu = document.getElementById('comp-dropdown-menu');
+      setCompDropdownOpen(menu.classList.contains('hidden'));
+    };
+  }
+
   document.getElementById('btn-insert-yt').onclick = () => {
+    setCompDropdownOpen(false);
     ytEditEl = null;
     document.getElementById('yt-modal-title').textContent = '插入 YouTube 视频卡片';
     document.getElementById('modal-yt').classList.remove('hidden');
@@ -1976,6 +2410,330 @@
       showToast('已插入 YouTube 卡片（右键可删除或转源码）');
     }
     document.getElementById('modal-yt').classList.add('hidden');
+  };
+
+  function openSkillModal(targetEl = null) {
+    setCompDropdownOpen(false);
+    hideStudioSkillTooltip(true);
+    skillEditEl = targetEl;
+    if (targetEl && targetEl.dataset.skillJson) {
+      try {
+        skillDraft = JSON.parse(targetEl.dataset.skillJson);
+      } catch {
+        skillDraft = createDefaultSkillMatrixData();
+      }
+      document.getElementById('skill-modal-title').textContent = '编辑个人能力评价组件';
+    } else {
+      skillDraft = createDefaultSkillMatrixData();
+      document.getElementById('skill-modal-title').textContent = '插入个人能力评价组件';
+    }
+    (skillDraft.skills || []).forEach((s) => {
+      if (!s.id) s.id = smUid('sk');
+      (s.segments || []).forEach((seg) => { if (!seg.id) seg.id = smUid('seg'); });
+    });
+    skillSelectedId = skillDraft.skills?.[0]?.id || null;
+    renderSkillModalBody();
+    document.getElementById('modal-skill').classList.remove('hidden');
+  }
+
+  function updateSkillModalMiniBar(skill) {
+    const wrap = document.getElementById('skill-modal-body');
+    if (!wrap || !skill) return;
+    const tot = getSkillTotal(skill);
+    const leftPct = wrap.querySelector(`[data-sk-select="${skill.id}"] [data-sk-pct]`);
+    if (leftPct) {
+      leftPct.textContent = `${tot}%`;
+      leftPct.style.color = tot > 100 ? '#fbbf24' : skill.color;
+    }
+    const activeTot = wrap.querySelector('[data-sk-active-total]');
+    if (activeTot) {
+      activeTot.textContent = `当前累计：${tot}%${tot > 100 ? ' (超过100%)' : ''}`;
+      activeTot.style.color = tot > 100 ? '#fbbf24' : skill.color;
+    }
+    const miniSummary = wrap.querySelector('[data-sk-mini-summary]');
+    if (miniSummary) miniSummary.textContent = `${skill.segments.length} 段 · 共 ${tot}%`;
+
+    const miniTrack = wrap.querySelector('[data-sk-mini-track]');
+    if (miniTrack) {
+      miniTrack.innerHTML = `
+        <div class="sm-studio-ticks">
+          <span class="sm-studio-tick" style="left:25%;"></span>
+          <span class="sm-studio-tick" style="left:50%;"></span>
+          <span class="sm-studio-tick" style="left:75%;"></span>
+        </div>
+        ${buildStudioSkillSegmentsHtml(skill, 0, 'modal-mini-')}
+      `;
+      wireStudioSkillSegments(miniTrack);
+    }
+  }
+
+  function renderSkillModalBody() {
+    const wrap = document.getElementById('skill-modal-body');
+    if (!wrap || !skillDraft) return;
+    if (!skillDraft.skills.some((s) => s.id === skillSelectedId)) {
+      skillSelectedId = skillDraft.skills[0]?.id || null;
+    }
+    const activeSkill = skillDraft.skills.find((s) => s.id === skillSelectedId) || null;
+
+    wrap.innerHTML = `
+      <div class="sk-meta-grid">
+        <div class="prop-group">
+          <label class="prop-label">组件标题 (title)</label>
+          <input data-sk-meta="title" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" placeholder="个人能力成长档案" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">HUD 角标 (badge)</label>
+          <input data-sk-meta="badge" type="text" class="field-input mono" value="${escAttr(skillDraft.badge || '')}" placeholder="SKILL MATRIX" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">副标题提示 (subtitle)</label>
+          <input data-sk-meta="subtitle" type="text" class="field-input" value="${escAttr(skillDraft.subtitle || '')}" placeholder="悬浮或点击流光分段..." />
+        </div>
+      </div>
+
+      <div class="sk-editor-split">
+        <div class="sk-pane">
+          <div class="sk-pane-head">
+            <span style="font-size:12px;font-weight:600;color:#ddd6fe;">能力条目列表 (${skillDraft.skills.length})</span>
+            <button data-sk-act="add-skill" type="button" class="btn-accent-cyan">+ 新增能力</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${skillDraft.skills.map((sk, idx) => {
+              const tot = getSkillTotal(sk);
+              const isSel = sk.id === skillSelectedId;
+              return `
+                <div class="sk-list-card ${isSel ? 'is-sel' : ''}" data-sk-select="${escAttr(sk.id)}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                      <span class="sm-studio-dot" style="background:${escAttr(sk.color)};box-shadow:0 0 8px ${escAttr(sk.color)};"></span>
+                      <span data-sk-left-name class="truncate" style="font-size:12px;font-weight:600;color:#fff;">${escHtml(sk.name)}</span>
+                      <span data-sk-pct class="mono" style="font-size:11.5px;color:${tot > 100 ? '#fbbf24' : sk.color};">${tot}%</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
+                      <button data-sk-move="${escAttr(sk.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+                      <button data-sk-move="${escAttr(sk.id)}" data-dir="1" type="button" class="glass-btn xs" ${idx === skillDraft.skills.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+                      <button data-sk-del="${escAttr(sk.id)}" type="button" class="glass-btn xs text-rose" title="删除能力">✕</button>
+                    </div>
+                  </div>
+                  <div class="sk-mini-bar">
+                    ${sk.segments.map((seg, sIdx) => {
+                      const w = (seg.delta / Math.max(100, tot)) * 100;
+                      const c = seg.color || sk.color;
+                      return `<span style="width:${w}%;background:${escAttr(c)};opacity:${0.65 + (sIdx / Math.max(1, sk.segments.length)) * 0.35};"></span>`;
+                    }).join('')}
+                  </div>
+                  <div style="margin-top:5px;display:flex;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.58);">
+                    <span>${sk.segments.length} 个成长分段</span>
+                    <span>${isSel ? '编辑中' : '点击编辑'}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="sk-pane">
+          ${activeSkill ? (() => {
+            const tot = getSkillTotal(activeSkill);
+            return `
+              <div class="prop-grid-2">
+                <div class="prop-group">
+                  <label class="prop-label">能力名称</label>
+                  <input data-sk-field="name" type="text" class="field-input" value="${escAttr(activeSkill.name)}" placeholder="例如：美术 / 代码" />
+                </div>
+                <div class="prop-group">
+                  <label class="prop-label">
+                    <span>主题色</span>
+                    <span data-sk-active-total class="mono" style="font-size:11px;color:${tot > 100 ? '#fbbf24' : activeSkill.color};">当前累计：${tot}%${tot > 100 ? ' (超过100%)' : ''}</span>
+                  </label>
+                  <div class="sk-color-row">
+                    <input data-sk-field="color" type="color" value="${escAttr(activeSkill.color)}" style="width:30px;height:28px;border-radius:6px;background:transparent;border:1px solid rgba(167,139,250,0.34);cursor:pointer;" />
+                    ${SKILL_COLOR_PRESETS.map((c) => `
+                      <button type="button" data-sk-pick-color="${c.hex}" title="${c.name}" class="sk-swatch ${activeSkill.color.toLowerCase() === c.hex ? 'is-act' : ''}" style="background:${c.hex};box-shadow:0 0 8px ${c.hex}66;"></button>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <div class="sk-preview-box">
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.7);">
+                  <span>即时流光预览（可直接悬浮验证）</span>
+                  <span data-sk-mini-summary class="mono">${activeSkill.segments.length} 段 · 共 ${tot}%</span>
+                </div>
+                <div class="sm-studio-track" data-sm-track data-sk-mini-track>
+                  <div class="sm-studio-ticks">
+                    <span class="sm-studio-tick" style="left:25%;"></span>
+                    <span class="sm-studio-tick" style="left:50%;"></span>
+                    <span class="sm-studio-tick" style="left:75%;"></span>
+                  </div>
+                  ${buildStudioSkillSegmentsHtml(activeSkill, 0, 'modal-mini-')}
+                </div>
+              </div>
+
+              <div class="sk-pane-head">
+                <span style="font-size:12px;font-weight:600;color:#ddd6fe;">进度条分段记录</span>
+                <button data-sk-act="add-seg" type="button" class="btn-primary-glow" style="padding:3px 10px;font-size:11.5px;">+ 添加分段</button>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${activeSkill.segments.map((seg, sIdx) => `
+                  <div class="sk-seg-card">
+                    <div class="sk-seg-top">
+                      <div class="sk-seg-left">
+                        <span class="sk-seg-badge">段 #${sIdx + 1}</span>
+                        <span class="text-muted" style="font-size:11.5px;">涨幅</span>
+                        <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="width:66px;padding:3px 6px;text-align:center;" value="${escAttr(seg.delta)}" />
+                        <span class="mono" style="color:${escAttr(seg.color || activeSkill.color)};">%</span>
+                        <input data-seg-id="${escAttr(seg.id)}" data-seg-field="date" type="text" class="field-input mono" style="width:104px;padding:3px 8px;" value="${escAttr(seg.date || '')}" placeholder="2026-12" />
+                      </div>
+                      <div style="display:flex;align-items:center;gap:4px;">
+                        <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" ${sIdx === 0 ? 'disabled' : ''}>↑</button>
+                        <button data-seg-move="${escAttr(seg.id)}" data-dir="1" type="button" class="glass-btn xs" ${sIdx === activeSkill.segments.length - 1 ? 'disabled' : ''}>↓</button>
+                        <button data-seg-del="${escAttr(seg.id)}" type="button" class="glass-btn xs text-rose">✕</button>
+                      </div>
+                    </div>
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="reason" type="text" class="field-input" value="${escAttr(seg.reason || '')}" placeholder="输入这段进度提升的原因说明..." />
+                  </div>
+                `).join('') || '<div class="text-muted" style="text-align:center;padding:18px 0;">暂无分段，点右上角「+ 添加分段」</div>'}
+              </div>
+            `;
+          })() : '<div class="text-muted" style="text-align:center;padding:32px 0;">请在左侧选择或新增一个能力项</div>'}
+        </div>
+      </div>
+    `;
+
+    wireStudioSkillSegments(wrap);
+
+    wrap.querySelectorAll('[data-sk-meta]').forEach((inp) => {
+      inp.oninput = () => { skillDraft[inp.dataset.skMeta] = inp.value; };
+    });
+
+    wrap.querySelectorAll('[data-sk-select]').forEach((card) => {
+      card.onclick = (e) => {
+        if (e.target.closest('button')) return;
+        skillSelectedId = card.dataset.skSelect;
+        renderSkillModalBody();
+      };
+    });
+
+    const addSkBtn = wrap.querySelector('[data-sk-act="add-skill"]');
+    if (addSkBtn) {
+      addSkBtn.onclick = () => {
+        const color = SKILL_COLOR_PRESETS[skillDraft.skills.length % SKILL_COLOR_PRESETS.length].hex;
+        const nextSk = {
+          id: smUid('sk'),
+          name: '新能力',
+          color,
+          segments: [{ id: smUid('seg'), delta: 10, date: '', reason: '记录这项能力的首次突破', color: '' }],
+        };
+        skillDraft.skills.push(nextSk);
+        skillSelectedId = nextSk.id;
+        renderSkillModalBody();
+      };
+    }
+
+    wrap.querySelectorAll('[data-sk-move]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const i = skillDraft.skills.findIndex((s) => s.id === btn.dataset.skMove);
+        const t = i + Number(btn.dataset.dir);
+        if (i < 0 || t < 0 || t >= skillDraft.skills.length) return;
+        [skillDraft.skills[i], skillDraft.skills[t]] = [skillDraft.skills[t], skillDraft.skills[i]];
+        renderSkillModalBody();
+      };
+    });
+
+    wrap.querySelectorAll('[data-sk-del]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.skDel;
+        skillDraft.skills = skillDraft.skills.filter((s) => s.id !== id);
+        if (skillSelectedId === id) skillSelectedId = skillDraft.skills[0]?.id || null;
+        renderSkillModalBody();
+      };
+    });
+
+    if (activeSkill) {
+      const nameIn = wrap.querySelector('[data-sk-field="name"]');
+      if (nameIn) {
+        nameIn.oninput = () => {
+          activeSkill.name = nameIn.value;
+          const lbl = wrap.querySelector(`[data-sk-select="${activeSkill.id}"] [data-sk-left-name]`);
+          if (lbl) lbl.textContent = activeSkill.name || '未命名能力';
+          updateSkillModalMiniBar(activeSkill);
+        };
+      }
+      const colorIn = wrap.querySelector('[data-sk-field="color"]');
+      if (colorIn) {
+        colorIn.oninput = () => {
+          activeSkill.color = colorIn.value;
+          renderSkillModalBody();
+        };
+      }
+      wrap.querySelectorAll('[data-sk-pick-color]').forEach((btn) => {
+        btn.onclick = () => {
+          activeSkill.color = btn.dataset.skPickColor;
+          renderSkillModalBody();
+        };
+      });
+
+      const addSegBtn = wrap.querySelector('[data-sk-act="add-seg"]');
+      if (addSegBtn) {
+        addSegBtn.onclick = () => {
+          activeSkill.segments.push({ id: smUid('seg'), delta: 5, date: '', reason: '完成了新的练习或项目实践', color: '' });
+          renderSkillModalBody();
+        };
+      }
+
+      wrap.querySelectorAll('[data-seg-move]').forEach((btn) => {
+        btn.onclick = () => {
+          const i = activeSkill.segments.findIndex((s) => s.id === btn.dataset.segMove);
+          const t = i + Number(btn.dataset.dir);
+          if (i < 0 || t < 0 || t >= activeSkill.segments.length) return;
+          [activeSkill.segments[i], activeSkill.segments[t]] = [activeSkill.segments[t], activeSkill.segments[i]];
+          renderSkillModalBody();
+        };
+      });
+
+      wrap.querySelectorAll('[data-seg-del]').forEach((btn) => {
+        btn.onclick = () => {
+          activeSkill.segments = activeSkill.segments.filter((s) => s.id !== btn.dataset.segDel);
+          renderSkillModalBody();
+        };
+      });
+
+      wrap.querySelectorAll('[data-seg-field]').forEach((inp) => {
+        inp.oninput = () => {
+          const seg = activeSkill.segments.find((s) => s.id === inp.dataset.segId);
+          if (!seg) return;
+          const field = inp.dataset.segField;
+          if (field === 'delta') seg.delta = Math.max(0.5, Math.min(100, Number(inp.value) || 0));
+          else seg[field] = inp.value;
+          updateSkillModalMiniBar(activeSkill);
+        };
+      });
+    }
+  }
+
+  document.getElementById('btn-insert-skill').onclick = () => openSkillModal(null);
+
+  document.getElementById('skill-confirm').onclick = () => {
+    if (!skillDraft || !skillDraft.skills || !skillDraft.skills.length) {
+      showToast('请至少保留一项能力条目');
+      return;
+    }
+    const cleanData = JSON.parse(JSON.stringify(skillDraft));
+    if (skillEditEl) {
+      skillEditEl.replaceWith(createSkillMatrixBlock(cleanData));
+      skillEditEl = null;
+      syncCanvasToDoc();
+      showToast('已更新个人能力评价组件');
+    } else {
+      insertBlockAfterActive(createSkillMatrixBlock(cleanData));
+      showToast('已插入个人能力评价组件（右键可编辑或转源码）');
+    }
+    hideStudioSkillTooltip(true);
+    document.getElementById('modal-skill').classList.add('hidden');
   };
 
   document.querySelectorAll('.sort-btn').forEach((b) => {

@@ -1,0 +1,974 @@
+---
+export interface SkillSegment {
+	delta: number;
+	reason: string;
+	date?: string;
+	color?: string;
+}
+
+export interface SkillItem {
+	name: string;
+	color?: string;
+	segments: SkillSegment[];
+}
+
+interface Props {
+	/** Optional direct render data — when provided, renders one SkillMatrix card immediately */
+	title?: string;
+	badge?: string;
+	subtitle?: string;
+	skills?: SkillItem[];
+}
+
+const { title = '个人能力成长档案', badge = 'SKILL MATRIX', subtitle = '', skills } = Astro.props;
+
+function serializeInitialProps(
+	t: string,
+	b: string,
+	sub: string,
+	list: SkillItem[],
+): string {
+	return JSON.stringify({ title: t, badge: b, subtitle: sub, skills: list });
+}
+---
+
+{skills && skills.length > 0 && (
+	<div
+		class="sm-direct-seed"
+		data-skill-matrix-seed={serializeInitialProps(title, badge, subtitle, skills)}
+	></div>
+)}
+
+{/* Host marker so the page-load script can find Astro scope attrs */}
+<div class="sm-host" data-skill-matrix-host hidden aria-hidden="true"></div>
+
+<style>
+	.sm-host,
+	.sm-direct-seed {
+		display: none;
+	}
+
+	.sm-card {
+		position: relative;
+		width: 100%;
+		max-width: 720px;
+		margin: 1.75rem auto;
+		padding: 1.25rem 1.375rem 1.125rem;
+		border-radius: 12px;
+		border: 1px solid rgba(139, 92, 246, 0.42);
+		background: linear-gradient(165deg, rgba(22, 14, 38, 0.84), rgba(11, 7, 20, 0.92));
+		backdrop-filter: blur(14px) saturate(145%);
+		-webkit-backdrop-filter: blur(14px) saturate(145%);
+		box-shadow:
+			0 0 28px rgba(139, 92, 246, 0.2),
+			inset 0 1px 0 rgba(255, 255, 255, 0.08);
+		color: #e2e8f0;
+		font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+		text-align: left;
+		opacity: 0;
+		transform: translateY(12px);
+		animation: sm-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	}
+
+	@keyframes sm-enter {
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+
+	.sm-header {
+		margin-bottom: 0.75rem;
+	}
+
+	.sm-header__top {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.sm-hud-pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.16rem 0.5rem;
+		border-radius: 4px;
+		border: 1px solid rgba(139, 92, 246, 0.38);
+		background: rgba(13, 9, 20, 0.75);
+		color: #c4b5fd;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		line-height: 1.4;
+		box-shadow: 0 0 12px rgba(139, 92, 246, 0.22);
+	}
+
+	.sm-title {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 600;
+		line-height: 1.4;
+		color: #f3e8ff;
+		text-shadow: 0 0 12px rgba(139, 92, 246, 0.35);
+	}
+
+	.sm-subtitle {
+		margin: 0.38rem 0 0;
+		font-size: 0.78rem;
+		line-height: 1.5;
+		color: rgba(203, 213, 225, 0.72);
+	}
+
+	.sm-list {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.sm-row {
+		display: grid;
+		grid-template-columns: 6.2rem minmax(0, 1fr) 3.5rem;
+		align-items: center;
+		gap: 0.875rem;
+		padding: 0.625rem 0;
+	}
+
+	.sm-row + .sm-row {
+		border-top: 1px solid rgba(139, 92, 246, 0.12);
+	}
+
+	.sm-name-col {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+
+	.sm-dot {
+		width: 0.625rem;
+		height: 0.625rem;
+		border-radius: 999px;
+		flex-shrink: 0;
+	}
+
+	.sm-name {
+		font-size: 0.88rem;
+		font-weight: 500;
+		line-height: 1.3;
+		color: #f3e8ff;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.sm-track {
+		position: relative;
+		height: 18px;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.05);
+		border: 1px solid rgba(167, 139, 250, 0.2);
+		box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65);
+		display: flex;
+		align-items: stretch;
+		padding: 2px;
+		gap: 3px;
+		overflow: visible;
+	}
+
+	.sm-track-ticks {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		border-radius: 999px;
+		overflow: hidden;
+	}
+
+	.sm-tick {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 1px;
+		background: rgba(167, 139, 250, 0.14);
+	}
+
+	@keyframes sm-energy-flow {
+		0% {
+			background-position: 0% 50%;
+		}
+		50% {
+			background-position: 100% 50%;
+		}
+		100% {
+			background-position: 0% 50%;
+		}
+	}
+
+	@keyframes sm-specular-sweep {
+		0% {
+			transform: translateX(-160%) skewX(-24deg);
+			opacity: 0;
+		}
+		12% {
+			opacity: 1;
+		}
+		36% {
+			transform: translateX(260%) skewX(-24deg);
+			opacity: 0.95;
+		}
+		44%,
+		100% {
+			transform: translateX(260%) skewX(-24deg);
+			opacity: 0;
+		}
+	}
+
+	@keyframes sm-aura-breathe {
+		0%,
+		100% {
+			box-shadow:
+				0 0 9px rgba(var(--seg-rgb), 0.42),
+				0 0 18px rgba(var(--seg-rgb), 0.16),
+				inset 0 1px 0 rgba(255, 255, 255, 0.48),
+				inset 0 -1px 2px rgba(0, 0, 0, 0.35);
+		}
+		50% {
+			box-shadow:
+				0 0 14px rgba(var(--seg-rgb), 0.72),
+				0 0 26px rgba(var(--seg-rgb), 0.32),
+				inset 0 1px 0 rgba(255, 255, 255, 0.68),
+				inset 0 -1px 2px rgba(0, 0, 0, 0.25);
+		}
+	}
+
+	@keyframes sm-tip-pulse {
+		0%,
+		100% {
+			opacity: 0.55;
+			transform: translateY(-50%) scale(0.92);
+		}
+		50% {
+			opacity: 1;
+			transform: translateY(-50%) scale(1.18);
+		}
+	}
+
+	.sm-seg {
+		position: relative;
+		height: 100%;
+		padding: 0;
+		margin: 0;
+		border-radius: 3px;
+		cursor: pointer;
+		min-width: 7px;
+		border: 1px solid rgba(255, 255, 255, 0.24);
+		background-size: 240% 100%;
+		overflow: hidden;
+		transform-origin: center;
+		animation:
+			sm-energy-flow 4.2s ease-in-out infinite,
+			sm-aura-breathe 3.4s ease-in-out infinite;
+		animation-delay: var(--flow-delay, 0s), var(--breathe-delay, 0s);
+		transition:
+			transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+			filter 0.2s ease,
+			opacity 0.2s ease,
+			border-color 0.2s ease,
+			box-shadow 0.22s ease;
+	}
+
+	.sm-seg:first-of-type {
+		border-top-left-radius: 999px;
+		border-bottom-left-radius: 999px;
+	}
+
+	.sm-seg:last-of-type {
+		border-top-right-radius: 999px;
+		border-bottom-right-radius: 999px;
+	}
+
+	.sm-seg::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 45%;
+		pointer-events: none;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
+	}
+
+	.sm-seg::after {
+		content: '';
+		position: absolute;
+		top: -20%;
+		bottom: -20%;
+		left: 0;
+		width: 58%;
+		min-width: 28px;
+		pointer-events: none;
+		background: linear-gradient(
+			90deg,
+			rgba(255, 255, 255, 0) 0%,
+			rgba(255, 255, 255, 0.16) 25%,
+			rgba(255, 255, 255, 0.78) 50%,
+			rgba(255, 255, 255, 0.22) 75%,
+			rgba(255, 255, 255, 0) 100%
+		);
+		filter: blur(0.6px);
+		animation: sm-specular-sweep 3.4s cubic-bezier(0.35, 0, 0.2, 1) infinite;
+		animation-delay: var(--sweep-delay, 0s);
+	}
+
+	.sm-seg:focus-visible {
+		outline: 2px solid #f5d0fe;
+		outline-offset: 2px;
+	}
+
+	.sm-seg-tip-glow {
+		position: absolute;
+		right: 1px;
+		top: 50%;
+		width: 6px;
+		height: 10px;
+		border-radius: 999px;
+		background: radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.65) 45%, transparent 100%);
+		box-shadow: 0 0 10px #ffffff, 0 0 16px rgba(var(--seg-rgb), 0.95);
+		pointer-events: none;
+		animation: sm-tip-pulse 2.2s ease-in-out infinite;
+	}
+
+	.sm-track.has-hover .sm-seg {
+		opacity: 0.38;
+		filter: saturate(0.75);
+	}
+
+	.sm-track.has-hover .sm-seg.is-hovered {
+		opacity: 1;
+		transform: scaleY(1.34);
+		filter: brightness(1.22) saturate(1.18);
+		z-index: 6;
+		border-color: rgba(255, 255, 255, 0.88);
+		animation: sm-energy-flow 1.8s ease-in-out infinite;
+		box-shadow:
+			0 0 18px rgba(var(--seg-rgb), 0.95),
+			0 0 34px rgba(var(--seg-rgb), 0.55),
+			inset 0 1px 0 rgba(255, 255, 255, 0.9);
+	}
+
+	.sm-track.has-hover .sm-seg.is-hovered::after {
+		animation-duration: 1.4s;
+		animation-delay: 0s;
+	}
+
+	.sm-pct-col {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.25rem;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-variant-numeric: tabular-nums;
+		font-size: 0.88rem;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+
+	.sm-overflow-warn {
+		color: #fbbf24;
+		font-size: 0.78rem;
+	}
+
+	.sm-tooltip {
+		position: fixed;
+		z-index: 900;
+		width: 280px;
+		max-width: calc(100vw - 24px);
+		padding: 0.75rem 0.875rem;
+		border-radius: 10px;
+		background: rgba(14, 9, 26, 0.96);
+		border: 1px solid rgba(192, 132, 252, 0.54);
+		box-shadow:
+			0 16px 40px rgba(0, 0, 0, 0.8),
+			0 0 24px rgba(139, 92, 246, 0.3);
+		backdrop-filter: blur(16px);
+		-webkit-backdrop-filter: blur(16px);
+		color: #f3e8ff;
+		font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+		text-align: left;
+		pointer-events: none;
+		opacity: 0;
+		transform: translateY(4px) scale(0.98);
+		transition: opacity 0.14s ease, transform 0.14s ease;
+	}
+
+	.sm-tooltip.is-visible {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+
+	.sm-tooltip.is-pinned {
+		pointer-events: auto;
+		border-color: rgba(232, 121, 249, 0.82);
+	}
+
+	.sm-tooltip__head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.45rem;
+	}
+
+	.sm-tooltip__meta {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-width: 0;
+	}
+
+	.sm-tooltip__skill {
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: #f3e8ff;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.sm-tooltip__idx {
+		font-size: 0.74rem;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		color: rgba(196, 181, 253, 0.62);
+		flex-shrink: 0;
+	}
+
+	.sm-tooltip__delta {
+		font-size: 0.76rem;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-weight: 700;
+		padding: 0.12rem 0.5rem;
+		border-radius: 999px;
+		flex-shrink: 0;
+	}
+
+	.sm-tooltip__reason {
+		margin: 0;
+		font-size: 0.8rem;
+		line-height: 1.55;
+		color: #e2e8f0;
+		word-break: break-word;
+	}
+
+	.sm-tooltip__foot {
+		margin-top: 0.55rem;
+		padding-top: 0.45rem;
+		border-top: 1px solid rgba(167, 139, 250, 0.18);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		font-size: 0.74rem;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		color: rgba(196, 181, 253, 0.72);
+	}
+
+	@media (max-width: 768px) {
+		.sm-card {
+			margin: 1.25rem 0;
+			padding: 1rem 1rem 0.9rem;
+			border-radius: 10px;
+		}
+		.sm-row {
+			grid-template-columns: 4.8rem minmax(0, 1fr) 3rem;
+			gap: 0.6rem;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.sm-seg,
+		.sm-seg::after,
+		.sm-seg-tip-glow {
+			animation: none;
+		}
+	}
+</style>
+
+<script>
+	interface ParsedSegment {
+		delta: number;
+		date: string;
+		reason: string;
+		color: string;
+	}
+
+	interface ParsedSkill {
+		name: string;
+		color: string;
+		segments: ParsedSegment[];
+	}
+
+	interface ParsedMatrix {
+		title: string;
+		badge: string;
+		subtitle: string;
+		skills: ParsedSkill[];
+	}
+
+	const DEFAULT_COLORS = ['#f472b6', '#8b5cf6', '#38bdf8', '#34d399', '#fbbf24', '#e879f9', '#fb923c'];
+
+	/** Copy Astro scoped attrs so dynamically created nodes match component CSS. */
+	function stampScope(from: Element, to: Element) {
+		for (const attr of Array.from(from.attributes)) {
+			if (attr.name.startsWith('data-astro-cid-')) {
+				to.setAttribute(attr.name, attr.value);
+			}
+		}
+		for (const child of Array.from(to.children)) {
+			stampScope(from, child);
+		}
+	}
+
+	function escHtml(s: unknown): string {
+		return String(s ?? '')
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;');
+	}
+
+	function escAttr(s: unknown): string {
+		return escHtml(s).replace(/"/g, '&quot;');
+	}
+
+	function hexToRgb(hex: string): { r: number; g: number; b: number } {
+		const clean = String(hex || '#8b5cf6').replace('#', '').trim();
+		const full =
+			clean.length === 3
+				? clean
+						.split('')
+						.map((c) => c + c)
+						.join('')
+				: clean.padEnd(6, '0').slice(0, 6);
+		const n = parseInt(full, 16);
+		if (Number.isNaN(n)) return { r: 139, g: 92, b: 246 };
+		return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+	}
+
+	function shadeHex(hex: string, factor: number): string {
+		const { r, g, b } = hexToRgb(hex);
+		const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+		if (factor >= 1) {
+			const t = Math.min(1, factor - 1);
+			return `rgb(${clamp(r + (255 - r) * t)}, ${clamp(g + (255 - g) * t)}, ${clamp(b + (255 - b) * t)})`;
+		}
+		return `rgb(${clamp(r * factor)}, ${clamp(g * factor)}, ${clamp(b * factor)})`;
+	}
+
+	function parseSkillsDsl(rawText: string): ParsedMatrix | null {
+		const lines = String(rawText || '')
+			.replace(/\r\n/g, '\n')
+			.split('\n');
+		const data: ParsedMatrix = {
+			title: '个人能力成长档案',
+			badge: 'SKILL MATRIX',
+			subtitle: '',
+			skills: [],
+		};
+		let curSkill: ParsedSkill | null = null;
+
+		for (const rawLine of lines) {
+			const t = rawLine.trim();
+			if (!t || t.startsWith('```')) continue;
+
+			if (/^title\s*:/i.test(t)) {
+				data.title = t.replace(/^title\s*:/i, '').trim() || data.title;
+				continue;
+			}
+			if (/^badge\s*:/i.test(t)) {
+				data.badge = t.replace(/^badge\s*:/i, '').trim() || data.badge;
+				continue;
+			}
+			if (/^subtitle\s*:/i.test(t)) {
+				data.subtitle = t.replace(/^subtitle\s*:/i, '').trim();
+				continue;
+			}
+
+			if (t.startsWith('- ')) {
+				const parts = t
+					.slice(2)
+					.split('|')
+					.map((s) => s.trim());
+				const fallbackColor = DEFAULT_COLORS[data.skills.length % DEFAULT_COLORS.length]!;
+				const color = /^#[0-9a-f]{3,6}$/i.test(parts[1] || '') ? parts[1]! : fallbackColor;
+				curSkill = {
+					name: parts[0] || '未命名能力',
+					color,
+					segments: [],
+				};
+				data.skills.push(curSkill);
+				continue;
+			}
+
+			if (t.startsWith('+') && curSkill) {
+				const parts = t.split('|').map((s) => s.trim());
+				const deltaM = parts[0]?.match(/\+?\s*(\d+(?:\.\d+)?)/);
+				const delta = deltaM ? Math.min(100, Math.max(0.5, Number(deltaM[1]))) : 5;
+				let date = '';
+				let reason = '';
+				let color = '';
+				if (parts.length >= 3) {
+					date = parts[1] || '';
+					reason = parts[2] || '';
+					if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
+				} else {
+					reason = parts[1] || '阶段成长记录';
+				}
+				curSkill.segments.push({ delta, date, reason, color });
+			}
+		}
+
+		return data.skills.length > 0 ? data : null;
+	}
+
+	function extractCodeBlockText(pre: Element): string {
+		const code = pre.querySelector('code');
+		if (!code) return pre.textContent || '';
+		const lineNodes = code.querySelectorAll('.line');
+		if (lineNodes.length > 0) {
+			return Array.from(lineNodes)
+				.map((ln) => ln.textContent ?? '')
+				.join('\n');
+		}
+		return code.textContent || '';
+	}
+
+	function buildMatrixCard(data: ParsedMatrix, host: HTMLElement, cardIndex: number): HTMLElement {
+		const card = document.createElement('div');
+		card.className = 'sm-card';
+		card.dataset.skillMatrix = '1';
+
+		const rowsHtml = data.skills
+			.map((sk, rowIdx) => {
+				const total = sk.segments.reduce((acc, s) => acc + Math.max(0, Number(s.delta) || 0), 0);
+				const cappedScale = Math.max(100, total);
+				const rgb = hexToRgb(sk.color);
+				let running = 0;
+				const count = sk.segments.length;
+
+				const segsHtml = sk.segments
+					.map((seg, idx) => {
+						const d = Math.max(0, Number(seg.delta) || 0);
+						const fromPct = running;
+						running += d;
+						const widthPct = (d / cappedScale) * 100;
+						const baseHex = seg.color || sk.color;
+						const sRgb = hexToRgb(baseHex);
+
+						const stepFactor = count <= 1 ? 1.0 : 0.76 + (idx / (count - 1)) * 0.36;
+						const cDark = shadeHex(baseHex, stepFactor * 0.84);
+						const cMid = shadeHex(baseHex, Math.min(1.22, stepFactor * 1.12));
+						const cBright = shadeHex(baseHex, Math.min(1.52, stepFactor * 1.42));
+
+						const sweepDelay = (rowIdx * 0.42 + (fromPct / 100) * 0.72).toFixed(2);
+						const flowDelay = (rowIdx * 0.6 + idx * 0.35).toFixed(2);
+						const breatheDelay = (rowIdx * 0.5).toFixed(2);
+						const isLast = idx === count - 1;
+						const segKey = `c${cardIndex}-r${rowIdx}-s${idx}`;
+
+						return `
+							<button
+								type="button"
+								class="sm-seg"
+								data-seg-key="${escAttr(segKey)}"
+								data-skill-name="${escAttr(sk.name)}"
+								data-skill-color="${escAttr(baseHex)}"
+								data-seg-idx="${idx + 1}"
+								data-seg-count="${count}"
+								data-delta="${escAttr(d)}"
+								data-from="${escAttr(Number.isInteger(fromPct) ? fromPct : fromPct.toFixed(1))}"
+								data-to="${escAttr(Number.isInteger(running) ? running : running.toFixed(1))}"
+								data-date="${escAttr(seg.date || '')}"
+								data-reason="${escAttr(seg.reason || '暂无原因说明')}"
+								style="
+									width: ${widthPct}%;
+									--seg-rgb: ${sRgb.r}, ${sRgb.g}, ${sRgb.b};
+									--sweep-delay: ${sweepDelay}s;
+									--flow-delay: -${flowDelay}s;
+									--breathe-delay: -${breatheDelay}s;
+									background-image: linear-gradient(90deg, ${cDark} 0%, ${cMid} 36%, ${cBright} 56%, ${cMid} 80%, ${cDark} 100%);
+								"
+								aria-label="${escAttr(`${sk.name} 第 ${idx + 1} 段，+${d}%：${seg.reason}`)}"
+							>${isLast ? '<span class="sm-seg-tip-glow" aria-hidden="true"></span>' : ''}</button>
+						`;
+					})
+					.join('');
+
+				const totalStr = Number.isInteger(total) ? String(total) : total.toFixed(1);
+				const warnHtml =
+					total > 100
+						? '<span class="sm-overflow-warn" title="总计超过 100%，轨道已按实际比例缩放">!</span>'
+						: '';
+
+				return `
+					<div class="sm-row">
+						<div class="sm-name-col">
+							<span class="sm-dot" style="background:${escAttr(sk.color)}; box-shadow: 0 0 10px rgba(${rgb.r},${rgb.g},${rgb.b},0.9);"></span>
+							<span class="sm-name" title="${escAttr(sk.name)}">${escHtml(sk.name)}</span>
+						</div>
+						<div class="sm-track" data-sm-track>
+							<div class="sm-track-ticks" aria-hidden="true">
+								<span class="sm-tick" style="left:25%;"></span>
+								<span class="sm-tick" style="left:50%;"></span>
+								<span class="sm-tick" style="left:75%;"></span>
+							</div>
+							${segsHtml}
+						</div>
+						<div class="sm-pct-col" style="color:${escAttr(sk.color)}; text-shadow: 0 0 12px rgba(${rgb.r},${rgb.g},${rgb.b},0.45);">
+							${warnHtml}<span>${totalStr}%</span>
+						</div>
+					</div>
+				`;
+			})
+			.join('');
+
+		card.innerHTML = `
+			<div class="sm-header">
+				<div class="sm-header__top">
+					<span class="sm-hud-pill">${escHtml(data.badge || 'SKILL MATRIX')}</span>
+					<div class="sm-title">${escHtml(data.title || '个人能力成长档案')}</div>
+				</div>
+				${data.subtitle ? `<div class="sm-subtitle">${escHtml(data.subtitle)}</div>` : ''}
+			</div>
+			<div class="sm-list">${rowsHtml}</div>
+		`;
+
+		stampScope(host, card);
+		return card;
+	}
+
+	function ensureTooltip(host: HTMLElement): HTMLElement {
+		let tip = document.querySelector<HTMLElement>('[data-skill-matrix-tooltip]');
+		if (!tip) {
+			tip = document.createElement('div');
+			tip.className = 'sm-tooltip';
+			tip.dataset.skillMatrixTooltip = '1';
+			tip.setAttribute('role', 'tooltip');
+			document.body.appendChild(tip);
+		}
+		stampScope(host, tip);
+		return tip;
+	}
+
+	let pageAbort: AbortController | null = null;
+
+	document.addEventListener('astro:page-load', () => {
+		pageAbort?.abort();
+		pageAbort = new AbortController();
+		const { signal } = pageAbort;
+
+		const host = document.querySelector<HTMLElement>('[data-skill-matrix-host]');
+		if (!host) {
+			document.querySelector('[data-skill-matrix-tooltip]')?.remove();
+			return;
+		}
+
+		const tooltip = ensureTooltip(host);
+		let pinnedKey: string | null = null;
+		let hoveredTrack: HTMLElement | null = null;
+		let cardIdx = 0;
+
+		const hideTooltip = (force = false) => {
+			if (pinnedKey && !force) return;
+			if (force) pinnedKey = null;
+			tooltip.classList.remove('is-visible', 'is-pinned');
+			if (hoveredTrack) {
+				hoveredTrack.classList.remove('has-hover');
+				hoveredTrack
+					.querySelectorAll('.sm-seg.is-hovered')
+					.forEach((s) => s.classList.remove('is-hovered'));
+				hoveredTrack = null;
+			}
+		};
+
+		const showTooltip = (seg: HTMLElement, pinned: boolean) => {
+			const d = seg.dataset;
+			const color = d.skillColor || '#8b5cf6';
+			const rgb = hexToRgb(color);
+			tooltip.innerHTML = `
+				<div class="sm-tooltip__head">
+					<div class="sm-tooltip__meta">
+						<span class="sm-dot" style="background:${escAttr(color)}; box-shadow:0 0 8px rgba(${rgb.r},${rgb.g},${rgb.b},0.95);"></span>
+						<span class="sm-tooltip__skill">${escHtml(d.skillName)}</span>
+						<span class="sm-tooltip__idx">#${escHtml(d.segIdx)}/${escHtml(d.segCount)}</span>
+					</div>
+					<span class="sm-tooltip__delta" style="background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22); color:${escAttr(color)}; border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>
+				</div>
+				<div class="sm-tooltip__reason">${escHtml(d.reason)}</div>
+				<div class="sm-tooltip__foot">
+					<span>进度区间 ${escHtml(d.from)}% → ${escHtml(d.to)}%</span>
+					<span>${d.date ? escHtml(d.date) : '里程碑'}</span>
+				</div>
+			`;
+			stampScope(host, tooltip);
+
+			tooltip.classList.toggle('is-pinned', pinned);
+			tooltip.classList.add('is-visible');
+
+			const rect = seg.getBoundingClientRect();
+			const tw = tooltip.offsetWidth || 280;
+			const th = tooltip.offsetHeight || 110;
+			let left = rect.left + rect.width / 2 - tw / 2;
+			left = Math.max(12, Math.min(window.innerWidth - tw - 12, left));
+			let top = rect.top - th - 12;
+			if (top < 12) top = rect.bottom + 12;
+			tooltip.style.left = `${left}px`;
+			tooltip.style.top = `${top}px`;
+		};
+
+		const wireCard = (card: HTMLElement) => {
+			if (card.dataset.smWired === '1') return;
+			card.dataset.smWired = '1';
+
+			card.querySelectorAll<HTMLElement>('.sm-seg').forEach((seg) => {
+				const track = seg.closest<HTMLElement>('[data-sm-track]');
+				if (!track) return;
+
+				seg.addEventListener(
+					'mouseenter',
+					() => {
+						if (pinnedKey) return;
+						if (hoveredTrack && hoveredTrack !== track) {
+							hoveredTrack.classList.remove('has-hover');
+							hoveredTrack
+								.querySelectorAll('.sm-seg.is-hovered')
+								.forEach((s) => s.classList.remove('is-hovered'));
+						}
+						hoveredTrack = track;
+						track.classList.add('has-hover');
+						track.querySelectorAll('.sm-seg').forEach((s) => s.classList.toggle('is-hovered', s === seg));
+						showTooltip(seg, false);
+					},
+					{ signal },
+				);
+
+				seg.addEventListener(
+					'mouseleave',
+					() => {
+						if (pinnedKey) return;
+						hideTooltip(false);
+					},
+					{ signal },
+				);
+
+				seg.addEventListener(
+					'focus',
+					() => {
+						if (pinnedKey) return;
+						hoveredTrack = track;
+						track.classList.add('has-hover');
+						track.querySelectorAll('.sm-seg').forEach((s) => s.classList.toggle('is-hovered', s === seg));
+						showTooltip(seg, false);
+					},
+					{ signal },
+				);
+
+				seg.addEventListener(
+					'blur',
+					() => {
+						if (pinnedKey) return;
+						hideTooltip(false);
+					},
+					{ signal },
+				);
+
+				seg.addEventListener(
+					'click',
+					(e) => {
+						e.stopPropagation();
+						const key = seg.dataset.segKey || '';
+						if (pinnedKey === key) {
+							hideTooltip(true);
+							return;
+						}
+						hideTooltip(true);
+						pinnedKey = key;
+						hoveredTrack = track;
+						track.classList.add('has-hover');
+						seg.classList.add('is-hovered');
+						showTooltip(seg, true);
+					},
+					{ signal },
+				);
+			});
+		};
+
+		// 1. Enhance direct-prop seed elements if any
+		document.querySelectorAll<HTMLElement>('[data-skill-matrix-seed]').forEach((seed) => {
+			try {
+				const raw = JSON.parse(seed.dataset.skillMatrixSeed || '{}');
+				if (Array.isArray(raw.skills) && raw.skills.length > 0) {
+					const normalized: ParsedMatrix = {
+						title: raw.title || '个人能力成长档案',
+						badge: raw.badge || 'SKILL MATRIX',
+						subtitle: raw.subtitle || '',
+						skills: raw.skills.map((s: any, idx: number) => ({
+							name: String(s.name || '未命名能力'),
+							color: s.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length]!,
+							segments: (s.segments || []).map((seg: any) => ({
+								delta: Number(seg.delta) || 5,
+								date: String(seg.date || ''),
+								reason: String(seg.reason || ''),
+								color: String(seg.color || ''),
+							})),
+						})),
+					};
+					const card = buildMatrixCard(normalized, host, cardIdx++);
+					seed.replaceWith(card);
+					wireCard(card);
+				}
+			} catch {
+				/* ignore malformed seed */
+			}
+		});
+
+		// 2. Enhance ```skills / ```skillmatrix code blocks inside Markdown content containers
+		const roots = document.querySelectorAll('.content-wrapper, .content-area');
+		const codeSelector =
+			'pre[data-language="skills"], pre[data-language="skillmatrix"], pre:has(> code.language-skills), pre:has(> code.language-skillmatrix)';
+
+		roots.forEach((root) => {
+			const blocks = Array.from(root.querySelectorAll<HTMLElement>(codeSelector));
+			for (const pre of blocks) {
+				if (pre.closest('[data-skill-matrix]')) continue;
+				const parsed = parseSkillsDsl(extractCodeBlockText(pre));
+				if (!parsed) continue;
+				const card = buildMatrixCard(parsed, host, cardIdx++);
+				pre.replaceWith(card);
+				wireCard(card);
+			}
+		});
+
+		// 3. Global dismiss handlers
+		document.addEventListener(
+			'click',
+			(e) => {
+				const target = e.target as Element | null;
+				if (!target?.closest('.sm-seg') && !target?.closest('[data-skill-matrix-tooltip]')) {
+					hideTooltip(true);
+				}
+			},
+			{ signal },
+		);
+
+		document.addEventListener(
+			'keydown',
+			(e) => {
+				if (e.key === 'Escape') hideTooltip(true);
+			},
+			{ signal },
+		);
+
+		document.addEventListener('lang-switcher:change', () => hideTooltip(true), { signal });
+		window.addEventListener('scroll', () => hideTooltip(true), { capture: true, passive: true, signal });
+		window.addEventListener('resize', () => hideTooltip(true), { passive: true, signal });
+	});
+</script>
