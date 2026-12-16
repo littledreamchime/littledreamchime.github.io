@@ -2609,6 +2609,24 @@
       miniSummary.style.color = skill.color;
     }
 
+    const leftMiniBar = wrap.querySelector(`[data-sk-select="${skill.id}"] .sk-mini-bar`);
+    if (leftMiniBar) {
+      const { earned, locked } = getOrderedSkillSegments(skill);
+      const scale = Math.max(100, stats.total);
+      const rgb = smHexToRgb(skill.color);
+      leftMiniBar.innerHTML = [
+        ...earned.map((seg, sIdx) => {
+          const w = (seg.delta / scale) * 100;
+          const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
+          return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || skill.color)};opacity:${op};"></span>`;
+        }),
+        ...locked.map((seg) => {
+          const w = (seg.delta / scale) * 100;
+          return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
+        }),
+      ].join('');
+    }
+
     const miniInner = wrap.querySelector('[data-sk-mini-inner]');
     if (miniInner) {
       miniInner.innerHTML = buildStudioSkillSegmentsHtml(skill, 0, 'modal-mini-');
@@ -2672,8 +2690,20 @@
                     </div>
                   </div>
                   <div class="sk-mini-bar">
-                    ${earned.map((seg) => `<span style="width:${(seg.delta / scale) * 100}%;background:${escAttr(sk.color)};"></span>`).join('')}
-                    ${locked.map((seg) => `<span style="width:${(seg.delta / scale) * 100}%;background:${escAttr(sk.color)};opacity:0.28;"></span>`).join('')}
+                    ${(() => {
+                      const rgb = smHexToRgb(sk.color);
+                      return [
+                        ...earned.map((seg, sIdx) => {
+                          const w = (seg.delta / scale) * 100;
+                          const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
+                          return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || sk.color)};opacity:${op};"></span>`;
+                        }),
+                        ...locked.map((seg) => {
+                          const w = (seg.delta / scale) * 100;
+                          return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
+                        }),
+                      ].join('');
+                    })()}
                   </div>
                   <div style="margin-top:5px;display:flex;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.58);">
                     <span>已获得 ${stats.earnedCount} 段 · 未获得 ${stats.lockedCount} 段</span>

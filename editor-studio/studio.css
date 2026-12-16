@@ -1830,11 +1830,29 @@ button {
 }
 .sk-mini-bar {
   margin-top: 7px;
-  height: 5px;
+  height: 6px;
+  padding: 1px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(167, 139, 250, 0.14);
   overflow: hidden;
   display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.sk-mini-seg {
+  height: 100%;
+  border-radius: 2px;
+  min-width: 3px;
+}
+.sk-mini-seg--locked {
+  border: 1px dashed rgba(var(--seg-rgb), 0.55);
+  background: repeating-linear-gradient(
+    -55deg,
+    rgba(var(--seg-rgb), 0.32) 0 2px,
+    rgba(12, 8, 22, 0.78) 2px 4px
+  );
+  opacity: 0.78;
 }
 .sk-color-row {
   display: flex;
