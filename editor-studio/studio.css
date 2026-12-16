@@ -1436,6 +1436,8 @@ button {
    SkillMatrix Live Card & Shimmer Progress Bars (Studio Preview + Modal)
 ===================================================================== */
 .sm-studio-card {
+  container-type: inline-size;
+  container-name: studio-skill-card;
   position: relative;
   width: 100%;
   border-radius: 12px;
@@ -1445,6 +1447,7 @@ button {
   padding: 18px 20px 16px;
   color: #e2e8f0;
   cursor: context-menu;
+  overflow: hidden;
 }
 .sm-embed-actions {
   position: absolute;
@@ -1486,25 +1489,60 @@ button {
   text-shadow: 0 0 12px rgba(139, 92, 246, 0.35);
 }
 .sm-studio-sub {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 12px;
-  color: rgba(203, 213, 225, 0.72);
+  line-height: 1.65;
+  color: rgba(203, 213, 225, 0.76);
+  white-space: pre-line;
+  word-break: break-word;
 }
 .sm-studio-row {
   display: grid;
   grid-template-columns: 94px minmax(0, 1fr) 86px;
+  grid-template-areas: 'name track label';
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
+  row-gap: 0;
   padding: 9px 0;
+  min-width: 0;
 }
 .sm-studio-row + .sm-studio-row {
   border-top: 1px solid rgba(139, 92, 246, 0.12);
 }
 .sm-studio-name-col {
+  grid-area: name;
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
+}
+.sm-studio-track-col {
+  grid-area: track;
+  min-width: 0;
+}
+.sm-studio-pct {
+  grid-area: label;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+@container studio-skill-card (max-width: 480px) {
+  .sm-studio-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name label'
+      'track track';
+    row-gap: 7px;
+    column-gap: 10px;
+  }
+  .sm-studio-pct {
+    font-size: 12px;
+    max-width: 48cqi;
+  }
 }
 .sm-studio-dot {
   width: 9px;
@@ -1522,15 +1560,12 @@ button {
 }
 .sm-studio-track {
   position: relative;
+  width: 100%;
   height: 18px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.045);
   border: 1px solid rgba(167, 139, 250, 0.2);
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65);
-  display: flex;
-  align-items: stretch;
-  padding: 2px;
-  gap: 3px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.68);
   overflow: visible;
 }
 .sm-studio-ticks {
@@ -1546,6 +1581,11 @@ button {
   bottom: 0;
   width: 1px;
   background: rgba(167, 139, 250, 0.14);
+}
+.sm-studio-track-inner {
+  position: absolute;
+  inset: 2px;
+  overflow: visible;
 }
 @keyframes sm-st-flow {
   0% { background-position: 0% 50%; }
@@ -1570,38 +1610,78 @@ button {
   0%, 100% { opacity: 0.55; transform: translateY(-50%) scale(0.92); }
   50% { opacity: 1; transform: translateY(-50%) scale(1.18); }
 }
+@keyframes sm-st-locked-sheen {
+  0% { transform: translateX(-180%) skewX(-24deg); opacity: 0; }
+  18% { opacity: 0.45; }
+  45% { transform: translateX(260%) skewX(-24deg); opacity: 0.32; }
+  55%, 100% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+}
 .sm-studio-seg {
-  position: relative;
-  height: 100%;
-  min-width: 7px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
   border-radius: 3px;
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background-size: 240% 100%;
   overflow: hidden;
   transform-origin: center;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease, opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+}
+.sm-studio-seg--first { border-top-left-radius: 999px; border-bottom-left-radius: 999px; }
+.sm-studio-seg--last { border-top-right-radius: 999px; border-bottom-right-radius: 999px; }
+.sm-studio-seg--earned {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background-size: 240% 100%;
   animation: sm-st-flow 4.2s ease-in-out infinite, sm-st-breathe 3.4s ease-in-out infinite;
   animation-delay: var(--flow-delay, 0s), var(--breathe-delay, 0s);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease, opacity 0.18s ease, border-color 0.18s ease;
 }
-.sm-studio-seg:first-of-type { border-top-left-radius: 999px; border-bottom-left-radius: 999px; }
-.sm-studio-seg:last-of-type { border-top-right-radius: 999px; border-bottom-right-radius: 999px; }
-.sm-studio-seg::before {
+.sm-studio-seg--earned::before {
   content: '';
   position: absolute;
   top: 0; left: 0; right: 0; height: 45%;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
 }
-.sm-studio-seg::after {
+.sm-studio-seg--earned::after {
   content: '';
   position: absolute;
   top: -20%; bottom: -20%; left: 0;
-  width: 58%; min-width: 28px;
+  width: 58%; min-width: 24px;
   pointer-events: none;
   background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 25%, rgba(255,255,255,0.78) 50%, rgba(255,255,255,0.22) 75%, rgba(255,255,255,0) 100%);
   filter: blur(0.6px);
   animation: sm-st-sweep 3.4s cubic-bezier(0.35, 0, 0.2, 1) infinite;
+  animation-delay: var(--sweep-delay, 0s);
+}
+.sm-studio-seg--locked {
+  border: 1px dashed rgba(var(--seg-rgb), 0.42);
+  background-color: rgba(14, 10, 24, 0.88);
+  background-image:
+    repeating-linear-gradient(
+      -55deg,
+      rgba(var(--seg-rgb), 0.22) 0px,
+      rgba(var(--seg-rgb), 0.22) 3.5px,
+      rgba(12, 8, 22, 0.72) 3.5px,
+      rgba(12, 8, 22, 0.72) 8px
+    ),
+    linear-gradient(180deg, rgba(var(--seg-rgb), 0.12), rgba(10, 6, 18, 0.45));
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.75), inset 0 0 8px rgba(var(--seg-rgb), 0.1);
+  filter: saturate(0.55) brightness(0.76);
+}
+.sm-studio-seg--locked::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 55%);
+}
+.sm-studio-seg--locked::after {
+  content: '';
+  position: absolute;
+  top: -20%; bottom: -20%; left: 0;
+  width: 46%; min-width: 22px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--seg-rgb), 0.26) 45%, rgba(255,255,255,0.24) 52%, rgba(var(--seg-rgb), 0.14) 65%, transparent 100%);
+  animation: sm-st-locked-sheen 6.2s ease-in-out infinite;
   animation-delay: var(--sweep-delay, 0s);
 }
 .sm-studio-tip {
@@ -1614,8 +1694,8 @@ button {
   pointer-events: none;
   animation: sm-st-tip 2.2s ease-in-out infinite;
 }
-.sm-studio-track.has-hover .sm-studio-seg { opacity: 0.38; filter: saturate(0.75); }
-.sm-studio-track.has-hover .sm-studio-seg.is-hovered {
+.sm-studio-track.has-hover .sm-studio-seg { opacity: 0.34; }
+.sm-studio-track.has-hover .sm-studio-seg--earned.is-hovered {
   opacity: 1;
   transform: scaleY(1.34);
   filter: brightness(1.22) saturate(1.18);
@@ -1624,13 +1704,14 @@ button {
   animation: sm-st-flow 1.8s ease-in-out infinite;
   box-shadow: 0 0 18px rgba(var(--seg-rgb), 0.95), 0 0 34px rgba(var(--seg-rgb), 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
-.sm-studio-pct {
-  text-align: right;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.sm-studio-track.has-hover .sm-studio-seg--locked.is-hovered {
+  opacity: 1;
+  transform: scaleY(1.28);
+  filter: saturate(0.92) brightness(1.1);
+  z-index: 6;
+  border-style: dashed;
+  border-color: rgba(var(--seg-rgb), 0.88);
+  box-shadow: 0 0 14px rgba(var(--seg-rgb), 0.42), inset 0 0 10px rgba(var(--seg-rgb), 0.24);
 }
 .sm-studio-tooltip {
   position: fixed;
@@ -1652,6 +1733,11 @@ button {
 }
 .sm-studio-tooltip.is-visible { opacity: 1; transform: translateY(0) scale(1); }
 .sm-studio-tooltip.is-pinned { pointer-events: auto; border-color: rgba(232, 121, 249, 0.82); }
+.sm-studio-tooltip.is-locked-tip {
+  border-style: dashed;
+  border-color: rgba(167, 139, 250, 0.5);
+  background: rgba(13, 10, 22, 0.97);
+}
 
 /* SkillMatrix Modal Editor Layout */
 .skill-modal-scroll {
@@ -1670,14 +1756,24 @@ button {
   gap: 10px;
   flex-shrink: 0;
 }
-.sk-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.sk-meta-box {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   padding: 12px;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.32);
   border: 1px solid rgba(167, 139, 250, 0.18);
+}
+.sk-meta-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sk-subtitle-ta {
+  resize: vertical;
+  min-height: 92px;
+  line-height: 1.65;
 }
 .sk-editor-split {
   display: grid;
@@ -1700,6 +1796,26 @@ button {
   justify-content: space-between;
   gap: 8px;
 }
+.sk-group-sep {
+  padding-top: 10px;
+  border-top: 1px dashed rgba(167, 139, 250, 0.22);
+}
+.sk-dot-earned {
+  display: inline-block;
+  width: 14px;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b5cf6, #e879f9);
+  box-shadow: 0 0 8px rgba(167, 139, 250, 0.75);
+}
+.sk-dot-locked {
+  display: inline-block;
+  width: 14px;
+  height: 7px;
+  border-radius: 999px;
+  border: 1px dashed rgba(196, 181, 253, 0.55);
+  background: repeating-linear-gradient(-55deg, rgba(167, 139, 250, 0.28) 0 2.5px, rgba(12, 8, 22, 0.8) 2.5px 5px);
+}
 .sk-list-card {
   padding: 9px 10px;
   border-radius: 10px;
@@ -1719,7 +1835,6 @@ button {
   background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
   display: flex;
-  gap: 2px;
 }
 .sk-color-row {
   display: flex;
@@ -1755,6 +1870,11 @@ button {
   flex-direction: column;
   gap: 8px;
 }
+.sk-seg-card.is-locked {
+  background: rgba(15, 12, 26, 0.62);
+  border-style: dashed;
+  border-color: rgba(167, 139, 250, 0.28);
+}
 .sk-seg-top {
   display: flex;
   flex-wrap: wrap;
@@ -1776,6 +1896,10 @@ button {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
 }
+.sk-seg-badge.is-locked {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
 .btn-accent-cyan {
   background: rgba(56, 189, 248, 0.16);
   border: 1px solid rgba(56, 189, 248, 0.44);
@@ -1787,9 +1911,24 @@ button {
   transition: all 0.15s ease;
 }
 .btn-accent-cyan:hover { background: rgba(56, 189, 248, 0.28); color: #ffffff; }
+.btn-accent-locked {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px dashed rgba(196, 181, 253, 0.45);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-accent-locked:hover {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(196, 181, 253, 0.8);
+  color: #ffffff;
+}
 
 @media (max-width: 768px) {
-  .sk-meta-grid,
+  .sk-meta-top,
   .sk-editor-split {
     grid-template-columns: 1fr;
   }

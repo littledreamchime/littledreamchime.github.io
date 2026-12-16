@@ -2,6 +2,8 @@
 export interface SkillSegment {
 	delta: number;
 	reason: string;
+	locked?: boolean;
+	tag?: string;
 	date?: string;
 	color?: string;
 }
@@ -50,6 +52,8 @@ function serializeInitialProps(
 	}
 
 	.sm-card {
+		container-type: inline-size;
+		container-name: skill-card;
 		position: relative;
 		width: 100%;
 		max-width: 720px;
@@ -66,6 +70,7 @@ function serializeInitialProps(
 		color: #e2e8f0;
 		font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 		text-align: left;
+		overflow: hidden;
 		opacity: 0;
 		transform: translateY(12px);
 		animation: sm-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -116,10 +121,12 @@ function serializeInitialProps(
 	}
 
 	.sm-subtitle {
-		margin: 0.38rem 0 0;
-		font-size: 0.78rem;
-		line-height: 1.5;
-		color: rgba(203, 213, 225, 0.72);
+		margin: 0.5rem 0 0;
+		font-size: 0.8rem;
+		line-height: 1.65;
+		color: rgba(203, 213, 225, 0.76);
+		white-space: pre-line;
+		word-break: break-word;
 	}
 
 	.sm-list {
@@ -130,9 +137,12 @@ function serializeInitialProps(
 	.sm-row {
 		display: grid;
 		grid-template-columns: 6.2rem minmax(0, 1fr) 5.5rem;
+		grid-template-areas: 'name track label';
 		align-items: center;
-		gap: 0.875rem;
+		column-gap: 0.875rem;
+		row-gap: 0;
 		padding: 0.625rem 0;
+		min-width: 0;
 	}
 
 	.sm-row + .sm-row {
@@ -140,13 +150,37 @@ function serializeInitialProps(
 	}
 
 	.sm-name-col {
+		grid-area: name;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		min-width: 0;
 	}
 
+	.sm-track-col {
+		grid-area: track;
+		min-width: 0;
+	}
+
+	.sm-pct-col {
+		grid-area: label;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		font-size: 0.86rem;
+		font-weight: 600;
+		line-height: 1.25;
+		min-width: 0;
+	}
+
 	.sm-dot {
+		width: 0.625rem;
+		height: 0.625rem;
+		border-radius: 999px;
+		flex-shrink: 0;
+	}
+
+	.sm-dot--locked {
 		width: 0.625rem;
 		height: 0.625rem;
 		border-radius: 999px;
@@ -163,17 +197,38 @@ function serializeInitialProps(
 		text-overflow: ellipsis;
 	}
 
+	.sm-label-text {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		text-align: right;
+	}
+
+	/* Narrow container responsive stack: track gets full 100% width */
+	@container skill-card (max-width: 480px) {
+		.sm-row {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas:
+				'name label'
+				'track track';
+			row-gap: 0.5rem;
+			column-gap: 0.625rem;
+			padding: 0.7rem 0;
+		}
+		.sm-pct-col {
+			font-size: 0.8rem;
+			max-width: 48cqi;
+		}
+	}
+
 	.sm-track {
 		position: relative;
+		width: 100%;
 		height: 18px;
 		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.05);
+		background: rgba(255, 255, 255, 0.045);
 		border: 1px solid rgba(167, 139, 250, 0.2);
-		box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65);
-		display: flex;
-		align-items: stretch;
-		padding: 2px;
-		gap: 3px;
+		box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.68);
 		overflow: visible;
 	}
 
@@ -191,6 +246,12 @@ function serializeInitialProps(
 		bottom: 0;
 		width: 1px;
 		background: rgba(167, 139, 250, 0.14);
+	}
+
+	.sm-track-inner {
+		position: absolute;
+		inset: 2px;
+		overflow: visible;
 	}
 
 	@keyframes sm-energy-flow {
@@ -254,22 +315,35 @@ function serializeInitialProps(
 		}
 	}
 
+	@keyframes sm-locked-sheen {
+		0% {
+			transform: translateX(-180%) skewX(-24deg);
+			opacity: 0;
+		}
+		18% {
+			opacity: 0.45;
+		}
+		45% {
+			transform: translateX(260%) skewX(-24deg);
+			opacity: 0.32;
+		}
+		55%,
+		100% {
+			transform: translateX(260%) skewX(-24deg);
+			opacity: 0;
+		}
+	}
+
 	.sm-seg {
-		position: relative;
-		height: 100%;
+		position: absolute;
+		top: 0;
+		bottom: 0;
 		padding: 0;
 		margin: 0;
 		border-radius: 3px;
 		cursor: pointer;
-		min-width: 7px;
-		border: 1px solid rgba(255, 255, 255, 0.24);
-		background-size: 240% 100%;
 		overflow: hidden;
 		transform-origin: center;
-		animation:
-			sm-energy-flow 4.2s ease-in-out infinite,
-			sm-aura-breathe 3.4s ease-in-out infinite;
-		animation-delay: var(--flow-delay, 0s), var(--breathe-delay, 0s);
 		transition:
 			transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
 			filter 0.2s ease,
@@ -278,17 +352,26 @@ function serializeInitialProps(
 			box-shadow 0.22s ease;
 	}
 
-	.sm-seg:first-of-type {
+	.sm-seg--first {
 		border-top-left-radius: 999px;
 		border-bottom-left-radius: 999px;
 	}
 
-	.sm-seg:last-of-type {
+	.sm-seg--last {
 		border-top-right-radius: 999px;
 		border-bottom-right-radius: 999px;
 	}
 
-	.sm-seg::before {
+	.sm-seg--earned {
+		border: 1px solid rgba(255, 255, 255, 0.24);
+		background-size: 240% 100%;
+		animation:
+			sm-energy-flow 4.2s ease-in-out infinite,
+			sm-aura-breathe 3.4s ease-in-out infinite;
+		animation-delay: var(--flow-delay, 0s), var(--breathe-delay, 0s);
+	}
+
+	.sm-seg--earned::before {
 		content: '';
 		position: absolute;
 		top: 0;
@@ -299,14 +382,14 @@ function serializeInitialProps(
 		background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
 	}
 
-	.sm-seg::after {
+	.sm-seg--earned::after {
 		content: '';
 		position: absolute;
 		top: -20%;
 		bottom: -20%;
 		left: 0;
 		width: 58%;
-		min-width: 28px;
+		min-width: 24px;
 		pointer-events: none;
 		background: linear-gradient(
 			90deg,
@@ -318,6 +401,53 @@ function serializeInitialProps(
 		);
 		filter: blur(0.6px);
 		animation: sm-specular-sweep 3.4s cubic-bezier(0.35, 0, 0.2, 1) infinite;
+		animation-delay: var(--sweep-delay, 0s);
+	}
+
+	.sm-seg--locked {
+		border: 1px dashed rgba(var(--seg-rgb), 0.42);
+		background-color: rgba(14, 10, 24, 0.88);
+		background-image:
+			repeating-linear-gradient(
+				-55deg,
+				rgba(var(--seg-rgb), 0.22) 0px,
+				rgba(var(--seg-rgb), 0.22) 3.5px,
+				rgba(12, 8, 22, 0.72) 3.5px,
+				rgba(12, 8, 22, 0.72) 8px
+			),
+			linear-gradient(180deg, rgba(var(--seg-rgb), 0.12), rgba(10, 6, 18, 0.45));
+		box-shadow:
+			inset 0 1px 4px rgba(0, 0, 0, 0.75),
+			inset 0 0 8px rgba(var(--seg-rgb), 0.1);
+		filter: saturate(0.55) brightness(0.76);
+	}
+
+	.sm-seg--locked::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 55%);
+	}
+
+	.sm-seg--locked::after {
+		content: '';
+		position: absolute;
+		top: -20%;
+		bottom: -20%;
+		left: 0;
+		width: 46%;
+		min-width: 22px;
+		pointer-events: none;
+		background: linear-gradient(
+			90deg,
+			transparent 0%,
+			rgba(var(--seg-rgb), 0.26) 45%,
+			rgba(255, 255, 255, 0.24) 52%,
+			rgba(var(--seg-rgb), 0.14) 65%,
+			transparent 100%
+		);
+		animation: sm-locked-sheen 6.2s ease-in-out infinite;
 		animation-delay: var(--sweep-delay, 0s);
 	}
 
@@ -340,11 +470,10 @@ function serializeInitialProps(
 	}
 
 	.sm-track.has-hover .sm-seg {
-		opacity: 0.38;
-		filter: saturate(0.75);
+		opacity: 0.34;
 	}
 
-	.sm-track.has-hover .sm-seg.is-hovered {
+	.sm-track.has-hover .sm-seg--earned.is-hovered {
 		opacity: 1;
 		transform: scaleY(1.34);
 		filter: brightness(1.22) saturate(1.18);
@@ -357,27 +486,21 @@ function serializeInitialProps(
 			inset 0 1px 0 rgba(255, 255, 255, 0.9);
 	}
 
-	.sm-track.has-hover .sm-seg.is-hovered::after {
+	.sm-track.has-hover .sm-seg--earned.is-hovered::after {
 		animation-duration: 1.4s;
 		animation-delay: 0s;
 	}
 
-	.sm-pct-col {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.25rem;
-		font-size: 0.86rem;
-		font-weight: 600;
-		line-height: 1.25;
-		min-width: 0;
-	}
-
-	.sm-label-text {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		text-align: right;
+	.sm-track.has-hover .sm-seg--locked.is-hovered {
+		opacity: 1;
+		transform: scaleY(1.28);
+		filter: saturate(0.92) brightness(1.1);
+		z-index: 6;
+		border-style: dashed;
+		border-color: rgba(var(--seg-rgb), 0.88);
+		box-shadow:
+			0 0 14px rgba(var(--seg-rgb), 0.42),
+			inset 0 0 10px rgba(var(--seg-rgb), 0.24);
 	}
 
 	.sm-tooltip {
@@ -411,6 +534,12 @@ function serializeInitialProps(
 	.sm-tooltip.is-pinned {
 		pointer-events: auto;
 		border-color: rgba(232, 121, 249, 0.82);
+	}
+
+	.sm-tooltip.is-locked-tip {
+		border-style: dashed;
+		border-color: rgba(167, 139, 250, 0.5);
+		background: rgba(13, 10, 22, 0.97);
 	}
 
 	.sm-tooltip__head {
@@ -451,6 +580,15 @@ function serializeInitialProps(
 		padding: 0.12rem 0.5rem;
 		border-radius: 999px;
 		flex-shrink: 0;
+		max-width: 120px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.sm-tooltip__delta--tag {
+		font-family: inherit;
+		font-weight: 600;
 	}
 
 	.sm-tooltip__reason {
@@ -464,12 +602,8 @@ function serializeInitialProps(
 	@media (max-width: 768px) {
 		.sm-card {
 			margin: 1.25rem 0;
-			padding: 1rem 1rem 0.9rem;
+			padding: 0.95rem 0.9rem 0.85rem;
 			border-radius: 10px;
-		}
-		.sm-row {
-			grid-template-columns: 4.8rem minmax(0, 1fr) 4.5rem;
-			gap: 0.6rem;
 		}
 	}
 
@@ -485,6 +619,8 @@ function serializeInitialProps(
 <script>
 	interface ParsedSegment {
 		delta: number;
+		locked: boolean;
+		tag: string;
 		date: string;
 		reason: string;
 		color: string;
@@ -564,10 +700,32 @@ function serializeInitialProps(
 			skills: [],
 		};
 		let curSkill: ParsedSkill | null = null;
+		let inSubtitleBlock = false;
+		const subtitleLines: string[] = [];
+
+		const flushSubtitle = () => {
+			if (!inSubtitleBlock) return;
+			while (subtitleLines.length > 0 && subtitleLines[subtitleLines.length - 1] === '') {
+				subtitleLines.pop();
+			}
+			data.subtitle = subtitleLines.join('\n');
+			subtitleLines.length = 0;
+			inSubtitleBlock = false;
+		};
 
 		for (const rawLine of lines) {
 			const t = rawLine.trim();
-			if (!t || t.startsWith('```')) continue;
+			if (t.startsWith('```')) continue;
+
+			if (inSubtitleBlock) {
+				if (rawLine === '' || rawLine.startsWith('  ') || rawLine.startsWith('\t')) {
+					subtitleLines.push(rawLine.replace(/^(?:  |\t)/, ''));
+					continue;
+				}
+				flushSubtitle();
+			}
+
+			if (!t) continue;
 
 			if (/^title\s*:/i.test(t)) {
 				data.title = t.replace(/^title\s*:/i, '').trim() || data.title;
@@ -578,7 +736,13 @@ function serializeInitialProps(
 				continue;
 			}
 			if (/^subtitle\s*:/i.test(t)) {
-				data.subtitle = t.replace(/^subtitle\s*:/i, '').trim();
+				const rest = t.replace(/^subtitle\s*:/i, '').trim();
+				if (rest === '|' || rest === '') {
+					inSubtitleBlock = true;
+					subtitleLines.length = 0;
+				} else {
+					data.subtitle = rest;
+				}
 				continue;
 			}
 
@@ -606,24 +770,39 @@ function serializeInitialProps(
 				continue;
 			}
 
-			if (t.startsWith('+') && curSkill) {
+			if ((t.startsWith('+') || t.startsWith('~')) && curSkill) {
+				const locked = t.startsWith('~');
 				const parts = t.split('|').map((s) => s.trim());
-				const deltaM = parts[0]?.match(/\+?\s*(\d+(?:\.\d+)?)/);
+				const deltaM = parts[0]?.match(/[+~]?\s*(\d+(?:\.\d+)?)/);
 				const delta = deltaM ? Math.min(100, Math.max(0.5, Number(deltaM[1]))) : 5;
+				let tag = '';
 				let date = '';
 				let reason = '';
 				let color = '';
-				if (parts.length >= 3) {
-					date = parts[1] || '';
-					reason = parts[2] || '';
-					if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
+
+				if (locked) {
+					if (parts.length >= 3) {
+						tag = parts[1] || '';
+						reason = parts[2] || '';
+						if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
+					} else {
+						reason = parts[1] || '';
+					}
 				} else {
-					reason = parts[1] || '阶段成长记录';
+					if (parts.length >= 3) {
+						date = parts[1] || '';
+						reason = parts[2] || '';
+						if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
+					} else {
+						reason = parts[1] || '阶段成长记录';
+					}
 				}
-				curSkill.segments.push({ delta, date, reason, color });
+
+				curSkill.segments.push({ delta, locked, tag, date, reason, color });
 			}
 		}
 
+		flushSubtitle();
 		return data.skills.length > 0 ? data : null;
 	}
 
@@ -646,57 +825,105 @@ function serializeInitialProps(
 
 		const rowsHtml = data.skills
 			.map((sk, rowIdx) => {
-				const total = sk.segments.reduce((acc, s) => acc + Math.max(0, Number(s.delta) || 0), 0);
+				const earned = sk.segments.filter((s) => !s.locked);
+				const locked = sk.segments.filter((s) => s.locked);
+				const ordered = [...earned, ...locked];
+				const total = ordered.reduce((acc, s) => acc + Math.max(0, Number(s.delta) || 0), 0);
 				const cappedScale = Math.max(100, total);
 				const rgb = hexToRgb(sk.color);
-				let running = 0;
-				const count = sk.segments.length;
+				let runningPct = 0;
 
-				const segsHtml = sk.segments
-					.map((seg, idx) => {
+				const segsHtml = ordered
+					.map((seg, globalIdx) => {
 						const d = Math.max(0, Number(seg.delta) || 0);
-						const fromPct = running;
-						running += d;
+						const leftPct = (runningPct / cappedScale) * 100;
 						const widthPct = (d / cappedScale) * 100;
+						runningPct += d;
+
 						const baseHex = seg.color || sk.color;
 						const sRgb = hexToRgb(baseHex);
+						const isFirst = globalIdx === 0;
+						const isLast = globalIdx === ordered.length - 1;
+						const isLocked = Boolean(seg.locked);
 
-						const stepFactor = count <= 1 ? 1.0 : 0.76 + (idx / (count - 1)) * 0.36;
-						const cDark = shadeHex(baseHex, stepFactor * 0.84);
-						const cMid = shadeHex(baseHex, Math.min(1.22, stepFactor * 1.12));
-						const cBright = shadeHex(baseHex, Math.min(1.52, stepFactor * 1.42));
+						const classes = ['sm-seg', isLocked ? 'sm-seg--locked' : 'sm-seg--earned'];
+						if (isFirst) classes.push('sm-seg--first');
+						if (isLast) classes.push('sm-seg--last');
 
-						const sweepDelay = (rowIdx * 0.42 + (fromPct / 100) * 0.72).toFixed(2);
-						const flowDelay = (rowIdx * 0.6 + idx * 0.35).toFixed(2);
-						const breatheDelay = (rowIdx * 0.5).toFixed(2);
-						const isLast = idx === count - 1;
-						const segKey = `c${cardIndex}-r${rowIdx}-s${idx}`;
+						const nextSeg = ordered[globalIdx + 1];
+						const isFrontierBoundary = !isLocked && nextSeg && nextSeg.locked;
+						const gapPx = isLast ? 0 : isFrontierBoundary ? 4 : 2;
+						const widthExpr = gapPx > 0 ? `max(3px, calc(${widthPct}% - ${gapPx}px))` : `max(3px, ${widthPct}%)`;
+						const maxWidthExpr = `calc(100% - ${leftPct}%)`;
+						const segKey = `c${cardIndex}-r${rowIdx}-s${globalIdx}`;
 
-						return `
-							<button
-								type="button"
-								class="sm-seg"
-								data-seg-key="${escAttr(segKey)}"
-								data-skill-name="${escAttr(sk.name)}"
-								data-skill-color="${escAttr(baseHex)}"
-								data-seg-idx="${idx + 1}"
-								data-seg-count="${count}"
-								data-delta="${escAttr(d)}"
-								data-from="${escAttr(Number.isInteger(fromPct) ? fromPct : fromPct.toFixed(1))}"
-								data-to="${escAttr(Number.isInteger(running) ? running : running.toFixed(1))}"
-								data-date="${escAttr(seg.date || '')}"
-								data-reason="${escAttr(seg.reason || '暂无原因说明')}"
-								style="
-									width: ${widthPct}%;
-									--seg-rgb: ${sRgb.r}, ${sRgb.g}, ${sRgb.b};
-									--sweep-delay: ${sweepDelay}s;
-									--flow-delay: -${flowDelay}s;
-									--breathe-delay: -${breatheDelay}s;
-									background-image: linear-gradient(90deg, ${cDark} 0%, ${cMid} 36%, ${cBright} 56%, ${cMid} 80%, ${cDark} 100%);
-								"
-								aria-label="${escAttr(`${sk.name} 第 ${idx + 1} 段，+${d}%：${seg.reason}`)}"
-							>${isLast ? '<span class="sm-seg-tip-glow" aria-hidden="true"></span>' : ''}</button>
-						`;
+						if (!isLocked) {
+							const eIdx = earned.indexOf(seg);
+							const eCount = earned.length;
+							const stepFactor = eCount <= 1 ? 1.0 : 0.76 + (eIdx / (eCount - 1)) * 0.36;
+							const cDark = shadeHex(baseHex, stepFactor * 0.84);
+							const cMid = shadeHex(baseHex, Math.min(1.22, stepFactor * 1.12));
+							const cBright = shadeHex(baseHex, Math.min(1.52, stepFactor * 1.42));
+
+							const sweepDelay = (rowIdx * 0.42 + (leftPct / 100) * 0.72).toFixed(2);
+							const flowDelay = (rowIdx * 0.6 + eIdx * 0.35).toFixed(2);
+							const breatheDelay = (rowIdx * 0.5).toFixed(2);
+							const isEarnedFrontier = eIdx === eCount - 1;
+
+							return `
+								<button
+									type="button"
+									class="${classes.join(' ')}"
+									data-seg-key="${escAttr(segKey)}"
+									data-locked="0"
+									data-skill-name="${escAttr(sk.name)}"
+									data-skill-color="${escAttr(baseHex)}"
+									data-seg-idx="${globalIdx + 1}"
+									data-seg-count="${ordered.length}"
+									data-delta="${escAttr(d)}"
+									data-tag=""
+									data-reason="${escAttr(seg.reason || '暂无原因说明')}"
+									style="
+										left: ${leftPct}%;
+										width: ${widthExpr};
+										max-width: ${maxWidthExpr};
+										--seg-rgb: ${sRgb.r}, ${sRgb.g}, ${sRgb.b};
+										--sweep-delay: ${sweepDelay}s;
+										--flow-delay: -${flowDelay}s;
+										--breathe-delay: -${breatheDelay}s;
+										background-image: linear-gradient(90deg, ${cDark} 0%, ${cMid} 36%, ${cBright} 56%, ${cMid} 80%, ${cDark} 100%);
+									"
+									aria-label="${escAttr(`${sk.name} +${d}%：${seg.reason}`)}"
+								>${isEarnedFrontier ? '<span class="sm-seg-tip-glow" aria-hidden="true"></span>' : ''}</button>
+							`;
+						} else {
+							const lIdx = locked.indexOf(seg);
+							const sweepDelay = (rowIdx * 0.55 + lIdx * 0.4).toFixed(2);
+
+							return `
+								<button
+									type="button"
+									class="${classes.join(' ')}"
+									data-seg-key="${escAttr(segKey)}"
+									data-locked="1"
+									data-skill-name="${escAttr(sk.name)}"
+									data-skill-color="${escAttr(baseHex)}"
+									data-seg-idx="${globalIdx + 1}"
+									data-seg-count="${ordered.length}"
+									data-delta="${escAttr(d)}"
+									data-tag="${escAttr(seg.tag || '')}"
+									data-reason="${escAttr(seg.reason || '暂无原因说明')}"
+									style="
+										left: ${leftPct}%;
+										width: ${widthExpr};
+										max-width: ${maxWidthExpr};
+										--seg-rgb: ${sRgb.r}, ${sRgb.g}, ${sRgb.b};
+										--sweep-delay: ${sweepDelay}s;
+									"
+									aria-label="${escAttr(`${sk.name} ${seg.tag || ''}：${seg.reason}`)}"
+								></button>
+							`;
+						}
 					})
 					.join('');
 
@@ -708,13 +935,17 @@ function serializeInitialProps(
 							<span class="sm-dot" style="background:${escAttr(sk.color)}; box-shadow: 0 0 10px rgba(${rgb.r},${rgb.g},${rgb.b},0.9);"></span>
 							<span class="sm-name" title="${escAttr(sk.name)}">${escHtml(sk.name)}</span>
 						</div>
-						<div class="sm-track" data-sm-track>
-							<div class="sm-track-ticks" aria-hidden="true">
-								<span class="sm-tick" style="left:25%;"></span>
-								<span class="sm-tick" style="left:50%;"></span>
-								<span class="sm-tick" style="left:75%;"></span>
+						<div class="sm-track-col">
+							<div class="sm-track" data-sm-track>
+								<div class="sm-track-ticks" aria-hidden="true">
+									<span class="sm-tick" style="left:25%;"></span>
+									<span class="sm-tick" style="left:50%;"></span>
+									<span class="sm-tick" style="left:75%;"></span>
+								</div>
+								<div class="sm-track-inner">
+									${segsHtml}
+								</div>
 							</div>
-							${segsHtml}
 						</div>
 						<div class="sm-pct-col" style="color:${escAttr(sk.color)}; text-shadow: 0 0 12px rgba(${rgb.r},${rgb.g},${rgb.b},0.45);">
 							<span class="sm-label-text" title="${escAttr(labelText)}">${escHtml(labelText)}</span>
@@ -773,7 +1004,7 @@ function serializeInitialProps(
 		const hideTooltip = (force = false) => {
 			if (pinnedKey && !force) return;
 			if (force) pinnedKey = null;
-			tooltip.classList.remove('is-visible', 'is-pinned');
+			tooltip.classList.remove('is-visible', 'is-pinned', 'is-locked-tip');
 			if (hoveredTrack) {
 				hoveredTrack.classList.remove('has-hover');
 				hoveredTrack
@@ -785,27 +1016,41 @@ function serializeInitialProps(
 
 		const showTooltip = (seg: HTMLElement, pinned: boolean) => {
 			const d = seg.dataset;
+			const isLocked = d.locked === '1';
 			const color = d.skillColor || '#8b5cf6';
 			const rgb = hexToRgb(color);
+			const lockedTag = (d.tag || '').trim();
+
+			const dotHtml = isLocked
+				? `<span class="sm-dot--locked" style="border:1.5px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.85); background:rgba(${rgb.r},${rgb.g},${rgb.b},0.16);"></span>`
+				: `<span class="sm-dot" style="background:${escAttr(color)}; box-shadow:0 0 8px rgba(${rgb.r},${rgb.g},${rgb.b},0.95);"></span>`;
+
+			const rightBadgeHtml = isLocked
+				? lockedTag
+					? `<span class="sm-tooltip__delta sm-tooltip__delta--tag" style="background:rgba(${rgb.r},${rgb.g},${rgb.b},0.12); color:rgba(${rgb.r},${rgb.g},${rgb.b},0.9); border:1px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.5);" title="${escAttr(lockedTag)}">${escHtml(lockedTag)}</span>`
+					: ''
+				: `<span class="sm-tooltip__delta" style="background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22); color:${escAttr(color)}; border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>`;
+
 			tooltip.innerHTML = `
 				<div class="sm-tooltip__head">
 					<div class="sm-tooltip__meta">
-						<span class="sm-dot" style="background:${escAttr(color)}; box-shadow:0 0 8px rgba(${rgb.r},${rgb.g},${rgb.b},0.95);"></span>
-						<span class="sm-tooltip__skill">${escHtml(d.skillName)}</span>
+						${dotHtml}
+						<span class="sm-tooltip__skill" style="color:${isLocked ? '#cbd5e1' : '#f3e8ff'};">${escHtml(d.skillName)}</span>
 						<span class="sm-tooltip__idx">#${escHtml(d.segIdx)}/${escHtml(d.segCount)}</span>
 					</div>
-					<span class="sm-tooltip__delta" style="background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22); color:${escAttr(color)}; border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>
+					${rightBadgeHtml}
 				</div>
-				<div class="sm-tooltip__reason">${escHtml(d.reason)}</div>
+				<div class="sm-tooltip__reason" style="color:${isLocked ? 'rgba(203,213,225,0.88)' : '#e2e8f0'};">${escHtml(d.reason)}</div>
 			`;
 			stampScope(host, tooltip);
 
+			tooltip.classList.toggle('is-locked-tip', isLocked);
 			tooltip.classList.toggle('is-pinned', pinned);
 			tooltip.classList.add('is-visible');
 
 			const rect = seg.getBoundingClientRect();
 			const tw = tooltip.offsetWidth || 280;
-			const th = tooltip.offsetHeight || 110;
+			const th = tooltip.offsetHeight || 86;
 			let left = rect.left + rect.width / 2 - tw / 2;
 			left = Math.max(12, Math.min(window.innerWidth - tw - 12, left));
 			let top = rect.top - th - 12;
@@ -906,6 +1151,8 @@ function serializeInitialProps(
 							label: String(s.label || ''),
 							segments: (s.segments || []).map((seg: any) => ({
 								delta: Number(seg.delta) || 5,
+								locked: Boolean(seg.locked),
+								tag: String(seg.tag || ''),
 								date: String(seg.date || ''),
 								reason: String(seg.reason || ''),
 								color: String(seg.color || ''),
