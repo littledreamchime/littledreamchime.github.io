@@ -335,20 +335,29 @@
   </div>
 
   <div id="modal-skill" class="modal-backdrop hidden">
-    <div class="modal-dialog xl glass-card">
-      <div class="modal-head">
-        <div>
-          <h3 id="skill-modal-title">插入个人能力评价组件</h3>
-          <div class="text-muted" style="font-size:11px;margin-top:2px;">配置能力条目、分段涨幅与成长原因，保存后同步为 <code class="inline-chip">```skills</code> 代码块</div>
+    <div class="modal-dialog xl skill-modal-shell glass-card">
+      <div class="modal-head skill-modal-head">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <span class="skill-modal-icon">📊</span>
+          <div style="min-width:0;">
+            <h3 id="skill-modal-title" class="truncate">编辑个人能力评价组件</h3>
+            <div class="text-muted truncate" style="font-size:11px;margin-top:1px;">SkillMatrix.astro · 支持独立双滚动、绑定转化与多行描述</div>
+          </div>
         </div>
-        <button class="close-modal icon-action-btn" data-target="modal-skill">✕</button>
+        <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+          <div class="sk-modal-tabs" role="tablist">
+            <button type="button" data-sk-mtab="skills" class="sk-mtab-btn is-active">能力与分段</button>
+            <button type="button" data-sk-mtab="meta" class="sk-mtab-btn">卡片标题与副标题</button>
+          </div>
+          <button class="close-modal icon-action-btn" data-target="modal-skill" title="关闭 (Esc)">✕</button>
+        </div>
       </div>
-      <div id="skill-modal-body" class="modal-body skill-modal-scroll"></div>
+      <div id="skill-modal-body" class="skill-modal-body"></div>
       <div class="skill-modal-foot">
-        <span class="text-muted" style="font-size:11px;">支持在预览条中直接悬浮或点击分段检验提示内容</span>
+        <span class="text-muted" style="font-size:11px;">点分段行展开详情 · 点未达成行「⚡ 转化」即可拖动设定转化量</span>
         <div class="modal-actions" style="padding-top:0;">
           <button class="close-modal glass-btn" data-target="modal-skill">取消</button>
-          <button id="skill-confirm" class="btn-primary-glow">确认写入文档</button>
+          <button id="skill-confirm" class="btn-primary-glow">✓ 确认写入文档</button>
         </div>
       </div>
     </div>

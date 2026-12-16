@@ -763,22 +763,41 @@
 
   function getSkillStats(skill) {
     const { earned, locked } = getOrderedSkillSegments(skill);
-    const earnedTotal = earned.reduce((a, s) => a + Math.max(0, Number(s.delta) || 0), 0);
-    const lockedTotal = locked.reduce((a, s) => a + Math.max(0, Number(s.delta) || 0), 0);
+    const earnedTotal = Number(earned.reduce((a, s) => a + Math.max(0, Number(s.delta) || 0), 0).toFixed(1));
+    const lockedTotal = Number(locked.reduce((a, s) => a + Math.max(0, Number(s.delta) || 0), 0).toFixed(1));
     return {
       earnedTotal,
       lockedTotal,
-      total: earnedTotal + lockedTotal,
+      total: Number((earnedTotal + lockedTotal).toFixed(1)),
       earnedCount: earned.length,
       lockedCount: locked.length,
     };
   }
 
+  function normalizeSkillSegment(seg) {
+    const out = Object.assign({}, seg);
+    if (!out.id) out.id = smUid('seg');
+    out.locked = Boolean(out.locked);
+    out.delta = Math.max(0.5, Math.min(100, Number(out.delta) || 5));
+    out.tag = out.tag ?? '';
+    out.bindTo = out.locked ? (out.bindTo || '') : '';
+    out.title = (out.title !== undefined && String(out.title).trim() !== '')
+      ? String(out.title)
+      : String(out.reason || '');
+    out.desc = out.desc ?? '';
+    out.color = out.color || '';
+    delete out.reason;
+    return out;
+  }
+
   function createDefaultSkillMatrixData() {
+    const artEarned1 = smUid('seg');
+    const artEarned2 = smUid('seg');
+    const codeEarned1 = smUid('seg');
     return {
       title: '个人能力成长档案',
       badge: 'SKILL MATRIX',
-      subtitle: '悬浮或点击任意分段，查看能力成长来源与阶段目标',
+      subtitle: '悬浮或点击任意分段，查看短标题与详细成长说明',
       skills: [
         {
           id: smUid('sk'),
@@ -786,9 +805,36 @@
           color: '#f472b6',
           label: '小有所成',
           segments: [
-            { id: smUid('seg'), delta: 12, locked: false, tag: '', date: '', reason: 'Blender 3D 建模基础与低多边形拓扑训练', color: '' },
-            { id: smUid('seg'), delta: 8, locked: false, tag: '', date: '', reason: '完成《Sword 3D Model》PBR 贴图与打光实践', color: '' },
-            { id: smUid('seg'), delta: 15, locked: true, tag: '进阶目标', date: '', reason: '独立完成角色雕刻、重拓扑与骨骼绑定全流程', color: '' },
+            {
+              id: artEarned1,
+              delta: 12,
+              locked: false,
+              tag: '',
+              bindTo: '',
+              title: 'Blender 3D 建模基础',
+              desc: '掌握硬表面倒角、卡线与低多边形拓扑训练。',
+              color: '',
+            },
+            {
+              id: artEarned2,
+              delta: 8,
+              locked: false,
+              tag: '',
+              bindTo: '',
+              title: 'PBR 贴图与打光实践',
+              desc: '完成《Sword 3D Model》UV 拆分、高烘低与材质表现。',
+              color: '',
+            },
+            {
+              id: smUid('seg'),
+              delta: 15,
+              locked: true,
+              tag: '进阶目标',
+              bindTo: artEarned1,
+              title: '角色雕刻与动态拓扑',
+              desc: '独立完成角色高模雕刻、重拓扑与骨骼绑定全流程。',
+              color: '',
+            },
           ],
         },
         {
@@ -797,9 +843,26 @@
           color: '#8b5cf6',
           label: '初窥门径',
           segments: [
-            { id: smUid('seg'), delta: 6, locked: false, tag: '', date: '', reason: '使用 Astro + TypeScript 搭建个人交互博客', color: '' },
-            { id: smUid('seg'), delta: 4, locked: false, tag: '', date: '', reason: '编写本地 Dreamchime Studio 所见即所得编辑器', color: '' },
-            { id: smUid('seg'), delta: 16, locked: true, tag: '计划中', date: '', reason: '深入底层图形管线与高性能引擎架构设计', color: '' },
+            {
+              id: codeEarned1,
+              delta: 10,
+              locked: false,
+              tag: '',
+              bindTo: '',
+              title: 'Astro 博客与本地 Studio',
+              desc: '使用 Astro + TypeScript 搭建个人交互博客。\n编写本地 Dreamchime Studio 所见即所得编辑器。',
+              color: '',
+            },
+            {
+              id: smUid('seg'),
+              delta: 16,
+              locked: true,
+              tag: '计划中',
+              bindTo: codeEarned1,
+              title: '图形管线与引擎架构',
+              desc: '深入底层图形渲染管线与高性能交互架构设计。',
+              color: '',
+            },
           ],
         },
       ],
@@ -824,17 +887,33 @@
       const labelPart = (sk.label || '').trim() ? ` | ${sk.label.trim()}` : '';
       lines.push(`- ${sk.name || '未命名能力'} | ${sk.color || '#8b5cf6'}${labelPart}`);
       const { earned, locked } = getOrderedSkillSegments(sk);
-      earned.forEach((seg) => {
-        const dt = (seg.date || '').trim();
-        const customC = seg.color ? ` | ${seg.color}` : '';
-        if (dt) lines.push(`  +${seg.delta}% | ${dt} | ${seg.reason || ''}${customC}`);
-        else lines.push(`  +${seg.delta}% | ${seg.reason || ''}${customC}`);
+      const referencedIds = new Set(locked.map((s) => s.bindTo).filter(Boolean));
+      const shortKeyMap = new Map();
+      let seq = 1;
+      earned.forEach((s) => {
+        if (referencedIds.has(s.id)) shortKeyMap.set(s.id, `g${seq++}`);
       });
+
+      earned.forEach((seg) => {
+        const title = String(seg.title || seg.reason || '未命名分段').replace(/\r?\n/g, ' ').trim();
+        const keyPart = shortKeyMap.has(seg.id) ? ` [id:${shortKeyMap.get(seg.id)}]` : '';
+        lines.push(`  +${seg.delta}% | ${title}${keyPart}`);
+        const dLines = String(seg.desc || '').replace(/\r\n/g, '\n').split('\n');
+        if (dLines.some((l) => l.trim() !== '')) {
+          dLines.forEach((dl) => lines.push(`    ${dl}`));
+        }
+      });
+
       locked.forEach((seg) => {
+        const title = String(seg.title || seg.reason || '未命名目标').replace(/\r?\n/g, ' ').trim();
         const tag = (seg.tag || '').trim();
-        const customC = seg.color ? ` | ${seg.color}` : '';
-        if (tag) lines.push(`  ~${seg.delta}% | ${tag} | ${seg.reason || ''}${customC}`);
-        else lines.push(`  ~${seg.delta}% | ${seg.reason || ''}${customC}`);
+        const bindPart = seg.bindTo && shortKeyMap.has(seg.bindTo) ? ` [->${shortKeyMap.get(seg.bindTo)}]` : '';
+        if (tag) lines.push(`  ~${seg.delta}% | ${tag} | ${title}${bindPart}`);
+        else lines.push(`  ~${seg.delta}% | ${title}${bindPart}`);
+        const dLines = String(seg.desc || '').replace(/\r\n/g, '\n').split('\n');
+        if (dLines.some((l) => l.trim() !== '')) {
+          dLines.forEach((dl) => lines.push(`    ${dl}`));
+        }
       });
     });
     return lines.join('\n');
@@ -853,8 +932,10 @@
       skills: [],
     };
     let curSkill = null;
+    let curSeg = null;
     let inSubtitleBlock = false;
     const subtitleLines = [];
+    const descLines = [];
 
     const flushSubtitle = () => {
       if (!inSubtitleBlock) return;
@@ -864,6 +945,16 @@
       next.subtitle = subtitleLines.join('\n');
       subtitleLines.length = 0;
       inSubtitleBlock = false;
+    };
+
+    const flushSegDesc = () => {
+      if (!curSeg) return;
+      while (descLines.length > 0 && descLines[descLines.length - 1] === '') {
+        descLines.pop();
+      }
+      curSeg.desc = descLines.join('\n');
+      descLines.length = 0;
+      curSeg = null;
     };
 
     for (const line of rawLines) {
@@ -876,6 +967,19 @@
           continue;
         }
         flushSubtitle();
+      }
+
+      if (curSeg) {
+        const isNextControl =
+          t.startsWith('- ') ||
+          t.startsWith('+') ||
+          t.startsWith('~') ||
+          /^(?:title|badge|subtitle)\s*:/i.test(t);
+        if (!isNextControl && (line === '' || line.startsWith('  ') || line.startsWith('\t'))) {
+          descLines.push(line === '' ? '' : line.replace(/^(?:    |  |\t)/, ''));
+          continue;
+        }
+        flushSegDesc();
       }
 
       if (!t) continue;
@@ -914,40 +1018,104 @@
       }
       if ((t.startsWith('+') || t.startsWith('~')) && curSkill) {
         const locked = t.startsWith('~');
-        const parts = t.split('|').map((s) => s.trim());
+        let working = t;
+        let rawId = '';
+        let bindKey = '';
+
+        const idM = working.match(/\s*\[id:([^\]]+)\]\s*$/i);
+        if (idM) {
+          rawId = idM[1].trim();
+          working = working.slice(0, idM.index).trim();
+        }
+        const bindM = working.match(/\s*\[->([^\]]+)\]\s*$/i);
+        if (bindM) {
+          bindKey = bindM[1].trim();
+          working = working.slice(0, bindM.index).trim();
+        }
+
+        const parts = working.split('|').map((s) => s.trim());
         const deltaM = parts[0].match(/[+~]?\s*(\d+(?:\.\d+)?)/);
         const delta = deltaM ? Math.min(100, Math.max(0.5, Number(deltaM[1]))) : 5;
         let tag = '';
-        let date = '';
-        let reason = '';
+        let title = '';
         let color = '';
         if (locked) {
           if (parts.length >= 3) {
             tag = parts[1] || '';
-            reason = parts[2] || '';
+            title = parts[2] || '';
             if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
           } else {
-            reason = parts[1] || '';
+            title = parts[1] || '';
           }
         } else {
           if (parts.length >= 3) {
-            date = parts[1] || '';
-            reason = parts[2] || '';
+            title = parts[2] || parts[1] || '';
             if (parts[3] && /^#[0-9a-f]{3,6}$/i.test(parts[3])) color = parts[3];
           } else {
-            reason = parts[1] || '阶段成长记录';
+            title = parts[1] || '阶段成长记录';
           }
         }
-        curSkill.segments.push({ id: smUid('seg'), delta, locked, tag, date, reason, color });
+        const seg = {
+          id: smUid('seg'),
+          _rawId: rawId,
+          _bindKey: bindKey,
+          bindTo: '',
+          delta,
+          locked,
+          tag,
+          title,
+          desc: '',
+          color,
+        };
+        curSkill.segments.push(seg);
+        curSeg = seg;
+        descLines.length = 0;
       }
     }
     flushSubtitle();
+    flushSegDesc();
+
+    // Resolve [id:...] -> [->...] bindings per skill
+    next.skills.forEach((sk) => {
+      const rawMap = new Map();
+      sk.segments.forEach((s) => {
+        if (!s.locked && s._rawId) rawMap.set(s._rawId, s.id);
+      });
+      sk.segments.forEach((s) => {
+        if (s.locked && s._bindKey && rawMap.has(s._bindKey)) {
+          s.bindTo = rawMap.get(s._bindKey);
+        }
+        delete s._rawId;
+        delete s._bindKey;
+      });
+    });
+
     return next.skills.length ? next : null;
   }
 
   let studioPinnedSegKey = null;
   let studioHoveredTrack = null;
   const studioSkillTooltipEl = document.getElementById('sm-studio-tooltip');
+
+  function highlightStudioTrack(track, seg) {
+    if (studioHoveredTrack && studioHoveredTrack !== track) {
+      studioHoveredTrack.classList.remove('has-hover');
+      studioHoveredTrack.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+    }
+    studioHoveredTrack = track;
+    track.classList.add('has-hover');
+    const hoveredId = seg.dataset.segId || '';
+    const hoveredBindTo = seg.dataset.bindTo || '';
+    track.querySelectorAll('.sm-studio-seg').forEach((s) => {
+      const isSelf = s === seg;
+      const isLinked = !isSelf && (
+        (hoveredBindTo && s.dataset.segId === hoveredBindTo) ||
+        (hoveredId && s.dataset.bindTo === hoveredId)
+      );
+      s.classList.toggle('is-hovered', isSelf);
+      s.classList.toggle('is-linked', isLinked);
+    });
+  }
 
   function hideStudioSkillTooltip(force = false) {
     if (!studioSkillTooltipEl) return;
@@ -956,7 +1124,7 @@
     studioSkillTooltipEl.classList.remove('is-visible', 'is-pinned', 'is-locked-tip');
     if (studioHoveredTrack) {
       studioHoveredTrack.classList.remove('has-hover');
-      studioHoveredTrack.querySelectorAll('.sm-studio-seg.is-hovered').forEach((s) => s.classList.remove('is-hovered'));
+      studioHoveredTrack.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
       studioHoveredTrack = null;
     }
   }
@@ -968,6 +1136,8 @@
     const color = d.skillColor || '#8b5cf6';
     const rgb = smHexToRgb(color);
     const lockedTag = (d.tag || '').trim();
+    const titleText = (d.title || d.skillName || '未命名阶段').trim();
+    const descText = (d.desc || '').trim();
 
     const dotHtml = isLocked
       ? `<span class="sm-studio-dot" style="border:1.5px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.85);background:rgba(${rgb.r},${rgb.g},${rgb.b},0.16);"></span>`
@@ -975,27 +1145,26 @@
 
     const rightBadgeHtml = isLocked
       ? (lockedTag
-        ? `<span class="truncate" style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;flex-shrink:0;max-width:120px;background:rgba(${rgb.r},${rgb.g},${rgb.b},0.12);color:rgba(${rgb.r},${rgb.g},${rgb.b},0.9);border:1px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.5);" title="${escAttr(lockedTag)}">${escHtml(lockedTag)}</span>`
+        ? `<span class="truncate" style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;flex-shrink:0;max-width:120px;background:rgba(${rgb.r},${rgb.g},${rgb.b},0.12);color:rgba(${rgb.r},${rgb.g},${rgb.b},0.92);border:1px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.5);" title="${escAttr(lockedTag)}">${escHtml(lockedTag)}</span>`
         : '')
       : `<span class="mono" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22);color:${escAttr(color)};border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>`;
 
     studioSkillTooltipEl.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;${descText ? 'margin-bottom:7px;' : ''}">
+        <div style="display:flex;align-items:center;gap:7px;min-width:0;">
           ${dotHtml}
-          <span class="truncate" style="font-size:12px;font-weight:600;color:${isLocked ? '#cbd5e1' : '#f3e8ff'};">${escHtml(d.skillName)}</span>
-          <span class="mono" style="font-size:11px;color:rgba(196,181,253,0.62);">#${escHtml(d.segIdx)}/${escHtml(d.segCount)}</span>
+          <span class="truncate" style="font-size:13px;font-weight:600;color:${isLocked ? '#e2e8f0' : '#f8fafc'};">${escHtml(titleText)}</span>
         </div>
         ${rightBadgeHtml}
       </div>
-      <div style="font-size:12px;line-height:1.55;color:${isLocked ? 'rgba(203,213,225,0.88)' : '#e2e8f0'};word-break:break-word;">${escHtml(d.reason)}</div>
+      ${descText ? `<div style="font-size:12px;line-height:1.6;color:${isLocked ? 'rgba(203,213,225,0.88)' : '#dbeafe'};white-space:pre-line;word-break:break-word;">${escHtml(descText)}</div>` : ''}
     `;
     studioSkillTooltipEl.classList.toggle('is-locked-tip', isLocked);
     studioSkillTooltipEl.classList.toggle('is-pinned', pinned);
     studioSkillTooltipEl.classList.add('is-visible');
 
     const rect = segEl.getBoundingClientRect();
-    const tw = studioSkillTooltipEl.offsetWidth || 276;
+    const tw = studioSkillTooltipEl.offsetWidth || 296;
     const th = studioSkillTooltipEl.offsetHeight || 86;
     let left = rect.left + rect.width / 2 - tw / 2;
     left = Math.max(12, Math.min(window.innerWidth - tw - 12, left));
@@ -1006,18 +1175,13 @@
   }
 
   function wireStudioSkillSegments(container) {
+    if (!container) return;
     container.querySelectorAll('.sm-studio-seg').forEach((seg) => {
       const track = seg.closest('[data-sm-track]');
       if (!track) return;
       seg.addEventListener('mouseenter', () => {
         if (studioPinnedSegKey) return;
-        if (studioHoveredTrack && studioHoveredTrack !== track) {
-          studioHoveredTrack.classList.remove('has-hover');
-          studioHoveredTrack.querySelectorAll('.sm-studio-seg.is-hovered').forEach((s) => s.classList.remove('is-hovered'));
-        }
-        studioHoveredTrack = track;
-        track.classList.add('has-hover');
-        track.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.toggle('is-hovered', s === seg));
+        highlightStudioTrack(track, seg);
         showStudioSkillTooltip(seg, false);
       });
       seg.addEventListener('mouseleave', () => {
@@ -1033,9 +1197,7 @@
         }
         hideStudioSkillTooltip(true);
         studioPinnedSegKey = key;
-        studioHoveredTrack = track;
-        track.classList.add('has-hover');
-        seg.classList.add('is-hovered');
+        highlightStudioTrack(track, seg);
         showStudioSkillTooltip(seg, true);
       });
     });
@@ -1069,6 +1231,10 @@
       const widthExpr = gapPx > 0 ? `max(3px, calc(${widthPct}% - ${gapPx}px))` : `max(3px, ${widthPct}%)`;
       const maxWidthExpr = `calc(100% - ${leftPct}%)`;
       const segKey = `${keyPrefix}${sk.id || rowIdx}:${seg.id || globalIdx}`;
+      const segTitle = (seg.title !== undefined && String(seg.title).trim() !== '')
+        ? seg.title
+        : (seg.reason || sk.name || '未命名阶段');
+      const segDesc = seg.desc || '';
 
       if (!isLocked) {
         const eIdx = earned.indexOf(seg);
@@ -1087,14 +1253,15 @@
             type="button"
             class="${classes.join(' ')}"
             data-seg-key="${escAttr(segKey)}"
+            data-seg-id="${escAttr(seg.id || '')}"
+            data-bind-to=""
             data-locked="0"
             data-skill-name="${escAttr(sk.name)}"
             data-skill-color="${escAttr(baseHex)}"
-            data-seg-idx="${globalIdx + 1}"
-            data-seg-count="${all.length}"
             data-delta="${escAttr(d)}"
             data-tag=""
-            data-reason="${escAttr(seg.reason || '暂无原因说明')}"
+            data-title="${escAttr(segTitle)}"
+            data-desc="${escAttr(segDesc)}"
             style="
               left:${leftPct}%;
               width:${widthExpr};
@@ -1116,14 +1283,15 @@
             type="button"
             class="${classes.join(' ')}"
             data-seg-key="${escAttr(segKey)}"
+            data-seg-id="${escAttr(seg.id || '')}"
+            data-bind-to="${escAttr(seg.bindTo || '')}"
             data-locked="1"
             data-skill-name="${escAttr(sk.name)}"
             data-skill-color="${escAttr(baseHex)}"
-            data-seg-idx="${globalIdx + 1}"
-            data-seg-count="${all.length}"
             data-delta="${escAttr(d)}"
             data-tag="${escAttr(seg.tag || '')}"
-            data-reason="${escAttr(seg.reason || '暂无原因说明')}"
+            data-title="${escAttr(segTitle)}"
+            data-desc="${escAttr(segDesc)}"
             style="
               left:${leftPct}%;
               width:${widthExpr};
@@ -1485,6 +1653,13 @@
   let skillEditEl = null;
   let skillDraft = null;
   let skillSelectedId = null;
+  let skillModalTab = 'skills';
+  let skEarnedGroupOpen = true;
+  let skLockedGroupOpen = true;
+  let skExpandedSegId = null;
+  let skConvertSegId = null;
+  let skConvertAmt = 5;
+  let skConvertTarget = '__new__';
 
   function hideAllContextMenus() {
     document.getElementById('text-ctx-menu').classList.add('hidden');
@@ -2426,10 +2601,18 @@
      12. Modals, Sort, Save & Real Git Publish
   ========================================================= */
   document.querySelectorAll('.close-modal').forEach((b) => {
-    b.onclick = () => document.getElementById(b.dataset.target).classList.add('hidden');
+    b.onclick = () => {
+      hideStudioSkillTooltip(true);
+      document.getElementById(b.dataset.target).classList.add('hidden');
+    };
   });
   document.querySelectorAll('.modal-backdrop').forEach((m) => {
-    m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
+    m.addEventListener('click', (e) => {
+      if (e.target === m) {
+        hideStudioSkillTooltip(true);
+        m.classList.add('hidden');
+      }
+    });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -2561,6 +2744,14 @@
     document.getElementById('modal-yt').classList.add('hidden');
   };
 
+  document.querySelectorAll('[data-sk-mtab]').forEach((btn) => {
+    btn.onclick = () => {
+      skillModalTab = btn.dataset.skMtab || 'skills';
+      hideStudioSkillTooltip(true);
+      renderSkillModalBody(false);
+    };
+  });
+
   function openSkillModal(targetEl = null) {
     setCompDropdownOpen(false);
     hideStudioSkillTooltip(true);
@@ -2578,54 +2769,125 @@
     }
     (skillDraft.skills || []).forEach((s) => {
       if (!s.id) s.id = smUid('sk');
-      (s.segments || []).forEach((seg) => {
-        if (!seg.id) seg.id = smUid('seg');
-        seg.locked = Boolean(seg.locked);
-        if (seg.tag === undefined) seg.tag = '';
+      s.segments = (s.segments || []).map(normalizeSkillSegment);
+      const earnedIds = new Set(s.segments.filter((x) => !x.locked).map((x) => x.id));
+      s.segments.forEach((seg) => {
+        if (seg.locked && seg.bindTo && !earnedIds.has(seg.bindTo)) seg.bindTo = '';
       });
     });
     skillSelectedId = skillDraft.skills?.[0]?.id || null;
-    renderSkillModalBody();
+    skillModalTab = 'skills';
+    skEarnedGroupOpen = true;
+    skLockedGroupOpen = true;
+    skExpandedSegId = null;
+    skConvertSegId = null;
+    skConvertAmt = 5;
+    skConvertTarget = '__new__';
+    renderSkillModalBody(false);
     document.getElementById('modal-skill').classList.remove('hidden');
+  }
+
+  function executeSkillConversion(skill, lockedSegId, amount, explicitTargetId) {
+    const lockedSeg = (skill.segments || []).find((s) => s.id === lockedSegId && s.locked);
+    if (!lockedSeg) return;
+    const maxAmt = Math.max(0, Number(lockedSeg.delta) || 0);
+    const amt = Math.min(maxAmt, Math.max(0.5, Number(amount) || 0));
+    if (amt <= 0) return;
+
+    let targetEarned = null;
+    if (lockedSeg.bindTo) {
+      targetEarned = skill.segments.find((s) => s.id === lockedSeg.bindTo && !s.locked);
+    } else if (explicitTargetId && explicitTargetId !== '__new__') {
+      targetEarned = skill.segments.find((s) => s.id === explicitTargetId && !s.locked);
+    }
+
+    const isFull = Math.abs(maxAmt - amt) < 0.001;
+    if (targetEarned) {
+      targetEarned.delta = Number((Number(targetEarned.delta) + amt).toFixed(1));
+      if (!lockedSeg.bindTo && !isFull) lockedSeg.bindTo = targetEarned.id;
+    } else {
+      const created = {
+        id: smUid('seg'),
+        delta: Number(amt.toFixed(1)),
+        locked: false,
+        tag: '',
+        bindTo: '',
+        title: lockedSeg.title || '已达成阶段',
+        desc: lockedSeg.desc || '',
+        color: '',
+      };
+      skill.segments.push(created);
+      targetEarned = created;
+      if (!isFull) lockedSeg.bindTo = created.id;
+    }
+
+    if (isFull) {
+      skill.segments = skill.segments.filter((s) => s.id !== lockedSeg.id);
+      if (skExpandedSegId === lockedSeg.id) skExpandedSegId = null;
+      showToast(`✨ 「${lockedSeg.title || '未达成目标'}」已全部 +${amt}% 转化并合入「${targetEarned.title || '已达成'}」`);
+    } else {
+      lockedSeg.delta = Number((maxAmt - amt).toFixed(1));
+      showToast(`⚡ 已转化 +${amt}% 至「${targetEarned.title || '已达成'}」，该未达成剩余 ${lockedSeg.delta}%`);
+    }
+
+    skConvertSegId = null;
+    renderSkillModalBody(true);
   }
 
   function updateSkillModalMiniBar(skill) {
     const wrap = document.getElementById('skill-modal-body');
     if (!wrap || !skill) return;
     const stats = getSkillStats(skill);
-    const leftLabel = wrap.querySelector(`[data-sk-select="${skill.id}"] [data-sk-pct]`);
-    if (leftLabel) {
-      leftLabel.textContent = (skill.label || '').trim() || `${stats.earnedTotal}%`;
-      leftLabel.style.color = skill.color;
+    const { earned, locked } = getOrderedSkillSegments(skill);
+    const scale = Math.max(100, stats.total);
+    const rgb = smHexToRgb(skill.color);
+
+    const leftCard = wrap.querySelector(`[data-sk-select="${skill.id}"]`);
+    if (leftCard) {
+      const leftName = leftCard.querySelector('[data-sk-left-name]');
+      if (leftName) leftName.textContent = skill.name || '未命名能力';
+      const leftLabel = leftCard.querySelector('[data-sk-pct]');
+      if (leftLabel) {
+        leftLabel.textContent = (skill.label || '').trim() || `${stats.earnedTotal}%`;
+        leftLabel.style.color = skill.color;
+      }
+      const leftEarned = leftCard.querySelector('[data-sk-left-earned]');
+      if (leftEarned) leftEarned.textContent = `已达成 ${stats.earnedTotal}%`;
+      const leftLocked = leftCard.querySelector('[data-sk-left-locked]');
+      if (leftLocked) leftLocked.textContent = `未达成 ${stats.lockedTotal}%`;
+
+      const leftMiniBar = leftCard.querySelector('.sk-mini-bar');
+      if (leftMiniBar) {
+        leftMiniBar.innerHTML = [
+          ...earned.map((seg, sIdx) => {
+            const w = (seg.delta / scale) * 100;
+            const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
+            return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || skill.color)};opacity:${op};"></span>`;
+          }),
+          ...locked.map((seg) => {
+            const w = (seg.delta / scale) * 100;
+            return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
+          }),
+        ].join('');
+      }
+    }
+
+    const stickyName = wrap.querySelector('[data-sk-sticky-name]');
+    if (stickyName) stickyName.textContent = skill.name || '未命名能力';
+    const stickyLabel = wrap.querySelector('[data-sk-sticky-label]');
+    if (stickyLabel) {
+      stickyLabel.textContent = skill.label || '';
+      stickyLabel.style.color = skill.color;
     }
     const activeTot = wrap.querySelector('[data-sk-active-total]');
     if (activeTot) {
-      activeTot.textContent = `已获得 ${stats.earnedTotal}% · 未获得 ${stats.lockedTotal}% · 总占 ${stats.total}%${stats.total > 100 ? ' (超100%)' : ''}`;
-      activeTot.style.color = stats.total > 100 ? '#fbbf24' : skill.color;
+      activeTot.textContent = `已达成 ${stats.earnedTotal}% · 未达成 ${stats.lockedTotal}% · 共 ${stats.total}%${stats.total > 100 ? ' (超100%)' : ''}`;
+      activeTot.style.color = stats.total > 100 ? '#fbbf24' : 'rgba(196,181,253,0.78)';
     }
-    const miniSummary = wrap.querySelector('[data-sk-mini-summary]');
-    if (miniSummary) {
-      miniSummary.textContent = (skill.label || '').trim() || `已获得 ${stats.earnedTotal}%`;
-      miniSummary.style.color = skill.color;
-    }
-
-    const leftMiniBar = wrap.querySelector(`[data-sk-select="${skill.id}"] .sk-mini-bar`);
-    if (leftMiniBar) {
-      const { earned, locked } = getOrderedSkillSegments(skill);
-      const scale = Math.max(100, stats.total);
-      const rgb = smHexToRgb(skill.color);
-      leftMiniBar.innerHTML = [
-        ...earned.map((seg, sIdx) => {
-          const w = (seg.delta / scale) * 100;
-          const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
-          return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || skill.color)};opacity:${op};"></span>`;
-        }),
-        ...locked.map((seg) => {
-          const w = (seg.delta / scale) * 100;
-          return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
-        }),
-      ].join('');
-    }
+    const earnedMeta = wrap.querySelector('[data-sk-earned-meta]');
+    if (earnedMeta) earnedMeta.textContent = `${earned.length} 项 · ${stats.earnedTotal}%`;
+    const lockedMeta = wrap.querySelector('[data-sk-locked-meta]');
+    if (lockedMeta) lockedMeta.textContent = `${locked.length} 项 · ${stats.lockedTotal}%`;
 
     const miniInner = wrap.querySelector('[data-sk-mini-inner]');
     if (miniInner) {
@@ -2634,196 +2896,396 @@
     }
   }
 
-  function renderSkillModalBody() {
+  function renderSkillModalBody(preserveScroll = false) {
     const wrap = document.getElementById('skill-modal-body');
     if (!wrap || !skillDraft) return;
+    const prevLeftScroll = preserveScroll ? (wrap.querySelector('[data-sk-scroll="left"]')?.scrollTop || 0) : 0;
+    const prevRightScroll = preserveScroll ? (wrap.querySelector('[data-sk-scroll="right"]')?.scrollTop || 0) : 0;
+
+    document.querySelectorAll('[data-sk-mtab]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.skMtab === skillModalTab);
+    });
+
+    /* ----- TAB 2: Dedicated Spacious Title & Multi-line Subtitle View ----- */
+    if (skillModalTab === 'meta') {
+      wrap.innerHTML = `
+        <div class="sk-meta-view">
+          <div class="sk-meta-inner">
+            <div class="sk-meta-top">
+              <div class="prop-group">
+                <label class="prop-label">组件标题 (title)</label>
+                <input data-sk-meta="title" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" placeholder="个人能力成长档案" />
+              </div>
+              <div class="prop-group">
+                <label class="prop-label">HUD 角标 (badge)</label>
+                <input data-sk-meta="badge" type="text" class="field-input mono" value="${escAttr(skillDraft.badge || '')}" placeholder="SKILL MATRIX" />
+              </div>
+            </div>
+            <div class="prop-group">
+              <label class="prop-label">
+                <span>副标题提示 (subtitle · 支持按 Enter 换行，可拖拽右下角放大)</span>
+                <span class="mono text-muted" style="font-size:10.5px;">多行文本</span>
+              </label>
+              <textarea data-sk-meta="subtitle" rows="7" class="field-textarea sk-subtitle-ta" placeholder="输入免责声明、阶段说明或更新记录，支持任意换行...">${escHtml(skillDraft.subtitle || '')}</textarea>
+            </div>
+            <div class="sk-meta-preview">
+              <div class="mono text-muted" style="font-size:11px;">头部即时预览</div>
+              <div class="sm-studio-head-top">
+                <span class="sm-studio-hud" data-sk-meta-prev-badge>${escHtml(skillDraft.badge || 'SKILL MATRIX')}</span>
+                <span class="sm-studio-title" data-sk-meta-prev-title>${escHtml(skillDraft.title || '个人能力成长档案')}</span>
+              </div>
+              <div class="sm-studio-sub" data-sk-meta-prev-sub>${escHtml(skillDraft.subtitle || '')}</div>
+            </div>
+          </div>
+        </div>
+      `;
+      wrap.querySelectorAll('[data-sk-meta]').forEach((inp) => {
+        inp.oninput = () => {
+          skillDraft[inp.dataset.skMeta] = inp.value;
+          const b = wrap.querySelector('[data-sk-meta-prev-badge]');
+          const t = wrap.querySelector('[data-sk-meta-prev-title]');
+          const s = wrap.querySelector('[data-sk-meta-prev-sub]');
+          if (b) b.textContent = skillDraft.badge || 'SKILL MATRIX';
+          if (t) t.textContent = skillDraft.title || '个人能力成长档案';
+          if (s) s.textContent = skillDraft.subtitle || '';
+        };
+      });
+      return;
+    }
+
+    /* ----- TAB 1: Independent Dual-Scroll Skills & Segments Workspace ----- */
     if (!skillDraft.skills.some((s) => s.id === skillSelectedId)) {
       skillSelectedId = skillDraft.skills[0]?.id || null;
     }
     const activeSkill = skillDraft.skills.find((s) => s.id === skillSelectedId) || null;
 
-    wrap.innerHTML = `
-      <div class="sk-meta-box">
-        <div class="sk-meta-top">
-          <div class="prop-group">
-            <label class="prop-label">组件标题 (title)</label>
-            <input data-sk-meta="title" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" placeholder="个人能力成长档案" />
-          </div>
-          <div class="prop-group">
-            <label class="prop-label">HUD 角标 (badge)</label>
-            <input data-sk-meta="badge" type="text" class="field-input mono" value="${escAttr(skillDraft.badge || '')}" placeholder="SKILL MATRIX" />
-          </div>
-        </div>
-        <div class="prop-group">
-          <label class="prop-label">
-            <span>副标题提示 (subtitle · 支持按 Enter 换行，可拖拽右下角放大)</span>
-            <span class="mono text-muted" style="font-size:10.5px;">多行文本</span>
-          </label>
-          <textarea data-sk-meta="subtitle" rows="4" class="field-textarea sk-subtitle-ta" placeholder="输入多行副标题说明或提示文字...">${escHtml(skillDraft.subtitle || '')}</textarea>
-        </div>
-      </div>
+    const leftCardsHtml = skillDraft.skills.map((sk, idx) => {
+      const stats = getSkillStats(sk);
+      const { earned, locked } = getOrderedSkillSegments(sk);
+      const scale = Math.max(100, stats.total);
+      const rgb = smHexToRgb(sk.color);
+      const isSel = sk.id === skillSelectedId;
 
-      <div class="sk-editor-split">
-        <div class="sk-pane">
-          <div class="sk-pane-head">
-            <span style="font-size:12px;font-weight:600;color:#ddd6fe;">能力条目列表 (${skillDraft.skills.length})</span>
-            <button data-sk-act="add-skill" type="button" class="btn-accent-cyan">+ 新增能力</button>
+      return `
+        <div class="sk-list-card ${isSel ? 'is-sel' : ''}" data-sk-select="${escAttr(sk.id)}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+              <span class="sm-studio-dot" style="background:${escAttr(sk.color)};box-shadow:0 0 8px ${escAttr(sk.color)};"></span>
+              <span data-sk-left-name class="truncate" style="font-size:12px;font-weight:600;color:#fff;">${escHtml(sk.name)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+              <span data-sk-pct class="truncate" style="font-size:11px;color:${escAttr(sk.color)};max-width:66px;">${escHtml((sk.label || '').trim() || `${stats.earnedTotal}%`)}</span>
+              <span class="sk-nav-actions">
+                <button data-sk-move="${escAttr(sk.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+                <button data-sk-move="${escAttr(sk.id)}" data-dir="1" type="button" class="glass-btn xs" ${idx === skillDraft.skills.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+                <button data-sk-del="${escAttr(sk.id)}" type="button" class="glass-btn xs text-rose" title="删除能力">✕</button>
+              </span>
+            </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            ${skillDraft.skills.map((sk, idx) => {
-              const stats = getSkillStats(sk);
-              const { earned, locked } = getOrderedSkillSegments(sk);
-              const scale = Math.max(100, stats.total);
-              const isSel = sk.id === skillSelectedId;
-              return `
-                <div class="sk-list-card ${isSel ? 'is-sel' : ''}" data-sk-select="${escAttr(sk.id)}">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                    <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-                      <span class="sm-studio-dot" style="background:${escAttr(sk.color)};box-shadow:0 0 8px ${escAttr(sk.color)};"></span>
-                      <span data-sk-left-name class="truncate" style="font-size:12px;font-weight:600;color:#fff;">${escHtml(sk.name)}</span>
-                      <span data-sk-pct class="truncate" style="font-size:11.5px;color:${escAttr(sk.color)};">${escHtml((sk.label || '').trim() || `${stats.earnedTotal}%`)}</span>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
-                      <button data-sk-move="${escAttr(sk.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
-                      <button data-sk-move="${escAttr(sk.id)}" data-dir="1" type="button" class="glass-btn xs" ${idx === skillDraft.skills.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-                      <button data-sk-del="${escAttr(sk.id)}" type="button" class="glass-btn xs text-rose" title="删除能力">✕</button>
-                    </div>
-                  </div>
-                  <div class="sk-mini-bar">
-                    ${(() => {
-                      const rgb = smHexToRgb(sk.color);
-                      return [
-                        ...earned.map((seg, sIdx) => {
-                          const w = (seg.delta / scale) * 100;
-                          const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
-                          return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || sk.color)};opacity:${op};"></span>`;
-                        }),
-                        ...locked.map((seg) => {
-                          const w = (seg.delta / scale) * 100;
-                          return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
-                        }),
-                      ].join('');
-                    })()}
-                  </div>
-                  <div style="margin-top:5px;display:flex;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.58);">
-                    <span>已获得 ${stats.earnedCount} 段 · 未获得 ${stats.lockedCount} 段</span>
-                    <span>${isSel ? '编辑中' : '点击编辑'}</span>
-                  </div>
-                </div>
-              `;
+          <div class="sk-mini-bar">
+            ${earned.map((seg, sIdx) => {
+              const w = (seg.delta / scale) * 100;
+              const op = (0.62 + (sIdx / Math.max(1, earned.length)) * 0.38).toFixed(2);
+              return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || sk.color)};opacity:${op};"></span>`;
+            }).join('')}
+            ${locked.map((seg) => {
+              const w = (seg.delta / scale) * 100;
+              return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
             }).join('')}
           </div>
+          <div class="mono" style="margin-top:6px;display:flex;justify-content:space-between;font-size:10.5px;color:rgba(196,181,253,0.56);">
+            <span data-sk-left-earned>已达成 ${stats.earnedTotal}%</span>
+            <span data-sk-left-locked>未达成 ${stats.lockedTotal}%</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    let rightHeadHtml = '<span class="text-muted" style="font-size:12px;">请在左侧选择或新增一项能力</span>';
+    let rightBodyHtml = '<div class="text-muted" style="text-align:center;padding:48px 0;">请在左侧选择或新增一个能力项</div>';
+
+    if (activeSkill) {
+      const stats = getSkillStats(activeSkill);
+      const { earned, locked } = getOrderedSkillSegments(activeSkill);
+
+      rightHeadHtml = `
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+              <span class="sm-studio-dot" style="background:${escAttr(activeSkill.color)};box-shadow:0 0 8px ${escAttr(activeSkill.color)};"></span>
+              <span data-sk-sticky-name class="truncate" style="font-weight:600;color:#fff;">${escHtml(activeSkill.name)}</span>
+              <span data-sk-sticky-label class="truncate" style="font-weight:500;color:${escAttr(activeSkill.color)};">${escHtml(activeSkill.label || '')}</span>
+            </div>
+            <span data-sk-active-total class="mono" style="font-size:11px;flex-shrink:0;color:${stats.total > 100 ? '#fbbf24' : 'rgba(196,181,253,0.78)'};">已达成 ${stats.earnedTotal}% · 未达成 ${stats.lockedTotal}% · 共 ${stats.total}%${stats.total > 100 ? ' (超100%)' : ''}</span>
+          </div>
+          <div class="sm-studio-track" data-sm-track>
+            <div class="sm-studio-ticks">
+              <span class="sm-studio-tick" style="left:25%;"></span>
+              <span class="sm-studio-tick" style="left:50%;"></span>
+              <span class="sm-studio-tick" style="left:75%;"></span>
+            </div>
+            <div class="sm-studio-track-inner" data-sk-mini-inner>
+              ${buildStudioSkillSegmentsHtml(activeSkill, 0, 'modal-mini-')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const earnedRowsHtml = earned.map((seg, idx) => {
+        const isExp = skExpandedSegId === seg.id;
+        const boundChildren = locked.filter((l) => l.bindTo === seg.id);
+        const firstLine = String(seg.desc || '').split('\n')[0] || '';
+
+        return `
+          <div class="sk-seg-item ${isExp ? 'is-expanded' : ''}">
+            <div class="sk-seg-summary" data-sk-toggle-seg="${escAttr(seg.id)}">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+                <span class="mono" style="font-size:11px;color:rgba(196,181,253,0.55);flex-shrink:0;">${isExp ? '▾' : '▸'}</span>
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                    <span data-sk-row-title="${escAttr(seg.id)}" class="truncate" style="font-size:12px;font-weight:600;color:#fff;">${escHtml(seg.title || '未命名分段')}</span>
+                    ${boundChildren.length ? `<span class="mono" style="font-size:10.5px;padding:1px 6px;border-radius:5px;flex-shrink:0;background:rgba(56,189,248,0.12);color:#7dd3fc;">🔗 ${boundChildren.length}</span>` : ''}
+                  </div>
+                  ${(!isExp && firstLine) ? `<div class="truncate" style="font-size:11px;color:rgba(196,181,253,0.54);margin-top:2px;">${escHtml(firstLine)}</div>` : ''}
+                </div>
+              </div>
+              <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(139,92,246,0.2);color:${escAttr(activeSkill.color)};">+${seg.delta}%</span>
+            </div>
+
+            ${isExp ? `
+              <div class="sk-seg-editor">
+                <div class="sk-form-row-title">
+                  <div class="prop-group">
+                    <label class="prop-label">短标题</label>
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="title" type="text" class="field-input" value="${escAttr(seg.title || '')}" placeholder="悬浮卡片顶部标题" />
+                  </div>
+                  <div class="prop-group">
+                    <label class="prop-label">占比 (%)</label>
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(seg.delta)}" />
+                  </div>
+                </div>
+                <div class="prop-group">
+                  <label class="prop-label">详细描述（支持按 Enter 换行）</label>
+                  <textarea data-seg-id="${escAttr(seg.id)}" data-seg-field="desc" rows="3" class="field-textarea sk-desc-ta" placeholder="输入成长记录或作品说明...">${escHtml(seg.desc || '')}</textarea>
+                </div>
+                <div class="sk-seg-foot">
+                  <button data-sk-add-bound-locked="${escAttr(seg.id)}" type="button" class="btn-accent-locked">+ 绑定未达成分段</button>
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
+                    <button data-seg-move="${escAttr(seg.id)}" data-dir="1" type="button" class="glass-btn xs" ${idx === earned.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+                    <button data-seg-del="${escAttr(seg.id)}" type="button" class="glass-btn xs text-rose">🗑 删除</button>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('') || '<div class="text-muted" style="text-align:center;padding:12px 0;">暂无已达成分段</div>';
+
+      const lockedRowsHtml = locked.map((seg, idx) => {
+        const isExp = skExpandedSegId === seg.id;
+        const isConv = skConvertSegId === seg.id;
+        const boundParent = earned.find((e) => e.id === seg.bindTo) || null;
+        const segMax = Math.max(0.5, Number(seg.delta) || 0.5);
+        const curAmt = Math.min(segMax, Math.max(0.5, Number(skConvertAmt) || Math.min(segMax, 5)));
+        const remainAmt = Number((segMax - curAmt).toFixed(1));
+        const gainRatio = (curAmt / segMax) * 100;
+        const remainRatio = Math.max(0, 100 - gainRatio);
+
+        return `
+          <div class="sk-seg-item is-locked ${isExp ? 'is-expanded' : ''}">
+            <div class="sk-seg-summary" data-sk-toggle-seg="${escAttr(seg.id)}">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+                <span class="mono" style="font-size:11px;color:rgba(196,181,253,0.55);flex-shrink:0;">${isExp ? '▾' : '▸'}</span>
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                    <span data-sk-row-title="${escAttr(seg.id)}" class="truncate" style="font-size:12px;font-weight:600;color:#e2e8f0;">${escHtml(seg.title || '未命名目标')}</span>
+                    <span data-sk-row-tag="${escAttr(seg.id)}" style="font-size:10.5px;padding:1px 6px;border-radius:5px;flex-shrink:0;border:1px dashed rgba(196,181,253,0.35);color:rgba(203,213,225,0.82);${seg.tag ? '' : 'display:none;'}">${escHtml(seg.tag || '')}</span>
+                  </div>
+                  <div class="truncate" style="font-size:11px;color:rgba(196,181,253,0.52);margin-top:2px;">
+                    ${boundParent ? `↳ 已绑定：${escHtml(boundParent.title || '未命名')} (+${boundParent.delta}%)` : '独立未达成（未绑定）'}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+                <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11.5px;color:rgba(196,181,253,0.74);">~${seg.delta}%</span>
+                <button data-sk-open-convert="${escAttr(seg.id)}" type="button" class="btn-convert ${isConv ? 'is-open' : ''}">⚡ 转化</button>
+              </div>
+            </div>
+
+            ${isConv ? `
+              <div class="sk-convert-tray">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
+                  <span style="font-weight:600;color:#6ee7b7;">
+                    ⚡ 拖动设定转化量 → ${boundParent ? `合入「${escHtml(boundParent.title || '已达成')}」` : '选择或自动新建已达成'}
+                  </span>
+                  <button data-sk-close-convert type="button" class="glass-btn xs">✕</button>
+                </div>
+
+                ${!boundParent ? `
+                  <select data-sk-convert-target class="field-select">
+                    <option value="__new__" ${skConvertTarget === '__new__' ? 'selected' : ''}>✨ 自动新建同名「已达成」并绑定剩余未达成</option>
+                    ${earned.map((e) => `<option value="${escAttr(e.id)}" ${skConvertTarget === e.id ? 'selected' : ''}>合入已有：${escHtml(e.title || '未命名')} (+${e.delta}%)</option>`).join('')}
+                  </select>
+                ` : ''}
+
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="sk-cv-visual-bar">
+                    <div data-sk-cv-gain class="sk-cv-gain" style="width:${gainRatio}%;"></div>
+                    <div data-sk-cv-rem class="sk-cv-remain" style="width:${remainRatio}%;${remainRatio <= 0.1 ? 'display:none;' : ''}"></div>
+                  </div>
+                  <div class="sk-cv-slider-row">
+                    <input data-sk-cv-slider type="range" class="sk-cv-range" min="0.5" max="${segMax}" step="0.5" value="${curAmt}" />
+                    <button data-sk-cv-max="${segMax}" type="button" class="glass-btn xs">拉满</button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;">
+                    <div class="mono" style="display:flex;align-items:center;gap:12px;">
+                      <span style="color:#6ee7b7;">本次转化 <strong data-sk-cv-amt>+${curAmt}%</strong></span>
+                      <span style="color:rgba(196,181,253,0.7);" data-sk-cv-rem-txt>${remainAmt <= 0 ? '✨ 该项将全部达成' : `剩余未达成 ${remainAmt}%`}</span>
+                    </div>
+                    ${boundParent ? `<span class="mono" style="color:rgba(203,213,225,0.8);" data-sk-cv-parent-txt>${boundParent.delta}% → ${Number((boundParent.delta + curAmt).toFixed(1))}%</span>` : ''}
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;">
+                  <button data-sk-confirm-convert="${escAttr(seg.id)}" type="button" class="btn-convert-confirm">✓ 确认转化</button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${isExp ? `
+              <div class="sk-seg-editor">
+                <div class="sk-form-row-title">
+                  <div class="prop-group">
+                    <label class="prop-label">短标题</label>
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="title" type="text" class="field-input" value="${escAttr(seg.title || '')}" placeholder="悬浮卡片顶部标题" />
+                  </div>
+                  <div class="prop-group">
+                    <label class="prop-label">占比 (%)</label>
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(seg.delta)}" />
+                  </div>
+                </div>
+                <div class="prop-grid-2">
+                  <div class="prop-group">
+                    <label class="prop-label">悬浮右上角文字（留空隐藏）</label>
+                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="tag" type="text" class="field-input" value="${escAttr(seg.tag || '')}" placeholder="如：进阶目标 / 待解锁" />
+                  </div>
+                  <div class="prop-group">
+                    <label class="prop-label">绑定到已达成（0 或 1 个）</label>
+                    <select data-seg-id="${escAttr(seg.id)}" data-seg-field="bindTo" class="field-select">
+                      <option value="" ${!boundParent ? 'selected' : ''}>不绑定（独立未达成）</option>
+                      ${earned.map((e) => `<option value="${escAttr(e.id)}" ${seg.bindTo === e.id ? 'selected' : ''}>${escHtml(e.title || '未命名')} (+${e.delta}%)</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="prop-group">
+                  <label class="prop-label">详细描述（支持按 Enter 换行）</label>
+                  <textarea data-seg-id="${escAttr(seg.id)}" data-seg-field="desc" rows="3" class="field-textarea sk-desc-ta" placeholder="写下该阶段的达成标准或目标内容...">${escHtml(seg.desc || '')}</textarea>
+                </div>
+                <div class="sk-seg-foot" style="justify-content:flex-end;">
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
+                    <button data-seg-move="${escAttr(seg.id)}" data-dir="1" type="button" class="glass-btn xs" ${idx === locked.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+                    <button data-seg-del="${escAttr(seg.id)}" type="button" class="glass-btn xs text-rose">🗑 删除</button>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('') || '<div class="text-muted" style="text-align:center;padding:12px 0;">可添加未达成分段展示后续目标（不强制填满 100%）</div>';
+
+      rightBodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="sk-identity-card">
+            <div class="prop-grid-2">
+              <div class="prop-group">
+                <label class="prop-label">能力名称</label>
+                <input data-sk-field="name" type="text" class="field-input" value="${escAttr(activeSkill.name)}" placeholder="例如：美术 / 代码" />
+              </div>
+              <div class="prop-group">
+                <label class="prop-label">右侧评价文字</label>
+                <input data-sk-field="label" type="text" class="field-input" value="${escAttr(activeSkill.label || '')}" placeholder="例如：小有所成 / 初窥门径" />
+              </div>
+            </div>
+            <div class="sk-color-bar">
+              <span class="text-muted" style="font-size:11.5px;">主题色</span>
+              <div class="sk-color-row">
+                ${SKILL_COLOR_PRESETS.map((c) => `
+                  <button type="button" data-sk-pick-color="${c.hex}" title="${c.name}" class="sk-swatch ${activeSkill.color.toLowerCase() === c.hex ? 'is-act' : ''}" style="background:${c.hex};box-shadow:0 0 8px ${c.hex}66;"></button>
+                `).join('')}
+                <label class="glass-btn xs" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+                  <span>自定义</span>
+                  <input data-sk-field="color" type="color" value="${escAttr(activeSkill.color)}" class="hidden" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sk-group-box ${skEarnedGroupOpen ? '' : 'is-collapsed'}">
+            <div class="sk-group-header" data-sk-toggle-group="earned">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span class="sk-group-chevron">▾</span>
+                <span class="sk-dot-earned"></span>
+                <span style="font-size:12px;font-weight:600;color:#fff;">已达成分段</span>
+                <span data-sk-earned-meta class="mono" style="font-size:11px;color:rgba(196,181,253,0.65);">${earned.length} 项 · ${stats.earnedTotal}%</span>
+              </div>
+              <button data-sk-act="add-earned" type="button" class="btn-primary-glow" style="padding:3px 10px;font-size:11.5px;">+ 新增已达成</button>
+            </div>
+            <div class="sk-group-body">${earnedRowsHtml}</div>
+          </div>
+
+          <div class="sk-group-box ${skLockedGroupOpen ? '' : 'is-collapsed'}">
+            <div class="sk-group-header" data-sk-toggle-group="locked">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span class="sk-group-chevron">▾</span>
+                <span class="sk-dot-locked"></span>
+                <span style="font-size:12px;font-weight:600;color:#e2e8f0;">未达成分段</span>
+                <span data-sk-locked-meta class="mono" style="font-size:11px;color:rgba(196,181,253,0.62);">${locked.length} 项 · ${stats.lockedTotal}%</span>
+              </div>
+              <button data-sk-act="add-locked" type="button" class="btn-accent-locked">+ 新增未达成</button>
+            </div>
+            <div class="sk-group-body">${lockedRowsHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    wrap.innerHTML = `
+      <div class="sk-dual-workspace">
+        <div class="sk-pane-left">
+          <div class="sk-sticky-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12px;font-weight:600;color:#ddd6fe;">能力列表 (${skillDraft.skills.length})</span>
+            <button data-sk-act="add-skill" type="button" class="btn-accent-cyan">+ 新增能力</button>
+          </div>
+          <div class="sk-pane-scroll" data-sk-scroll="left" style="display:flex;flex-direction:column;gap:8px;">
+            ${leftCardsHtml}
+          </div>
         </div>
 
-        <div class="sk-pane">
-          ${activeSkill ? (() => {
-            const stats = getSkillStats(activeSkill);
-            const { earned, locked } = getOrderedSkillSegments(activeSkill);
-            const renderSegCard = (seg, idx, list, isLocked) => `
-              <div class="sk-seg-card ${isLocked ? 'is-locked' : ''}">
-                <div class="sk-seg-top">
-                  <div class="sk-seg-left">
-                    <span class="sk-seg-badge ${isLocked ? 'is-locked' : ''}">${isLocked ? `未获得 #${idx + 1}` : `已获得 #${idx + 1}`}</span>
-                    <span class="text-muted" style="font-size:11.5px;">占比</span>
-                    <input data-seg-id="${escAttr(seg.id)}" data-seg-field="delta" type="number" min="0.5" max="100" step="0.5" class="field-input mono" style="width:62px;padding:3px 6px;text-align:center;" value="${escAttr(seg.delta)}" />
-                    <span class="mono" style="color:${isLocked ? 'rgba(196,181,253,0.68)' : escAttr(seg.color || activeSkill.color)};">%</span>
-                    ${isLocked ? `
-                      <input data-seg-id="${escAttr(seg.id)}" data-seg-field="tag" type="text" class="field-input" style="width:116px;padding:3px 8px;" value="${escAttr(seg.tag || '')}" placeholder="悬浮角标(如:待解锁)" title="悬浮提示右上角显示的自定义文字" />
-                    ` : ''}
-                  </div>
-                  <div style="display:flex;align-items:center;gap:4px;">
-                    <button data-seg-toggle-lock="${escAttr(seg.id)}" type="button" class="${isLocked ? 'btn-accent-cyan' : 'glass-btn xs'}" style="padding:2px 7px;font-size:11px;" title="${isLocked ? '点亮为已获得分段' : '移至未获得分段'}">${isLocked ? '✓ 标记达成' : '设为未获得'}</button>
-                    <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''}>↑</button>
-                    <button data-seg-move="${escAttr(seg.id)}" data-dir="1" type="button" class="glass-btn xs" ${idx === list.length - 1 ? 'disabled' : ''}>↓</button>
-                    <button data-seg-del="${escAttr(seg.id)}" type="button" class="glass-btn xs text-rose">✕</button>
-                  </div>
-                </div>
-                <input data-seg-id="${escAttr(seg.id)}" data-seg-field="reason" type="text" class="field-input" value="${escAttr(seg.reason || '')}" placeholder="${isLocked ? '输入该阶段的规划目标或原因说明...' : '输入这段进度提升的原因说明...'}" />
-              </div>
-            `;
-
-            return `
-              <div class="prop-grid-2">
-                <div class="prop-group">
-                  <label class="prop-label">能力名称</label>
-                  <input data-sk-field="name" type="text" class="field-input" value="${escAttr(activeSkill.name)}" placeholder="例如：美术 / 代码" />
-                </div>
-                <div class="prop-group">
-                  <label class="prop-label">右侧评价文字</label>
-                  <input data-sk-field="label" type="text" class="field-input" value="${escAttr(activeSkill.label || '')}" placeholder="例如：小有所成 / 初窥门径" />
-                </div>
-              </div>
-
-              <div class="prop-group">
-                <label class="prop-label">
-                  <span>主题色</span>
-                  <span data-sk-active-total class="mono" style="font-size:11px;color:${stats.total > 100 ? '#fbbf24' : activeSkill.color};">已获得 ${stats.earnedTotal}% · 未获得 ${stats.lockedTotal}% · 总占 ${stats.total}%${stats.total > 100 ? ' (超100%)' : ''}</span>
-                </label>
-                <div class="sk-color-row">
-                  <input data-sk-field="color" type="color" value="${escAttr(activeSkill.color)}" style="width:30px;height:28px;border-radius:6px;background:transparent;border:1px solid rgba(167,139,250,0.34);cursor:pointer;" />
-                  ${SKILL_COLOR_PRESETS.map((c) => `
-                    <button type="button" data-sk-pick-color="${c.hex}" title="${c.name}" class="sk-swatch ${activeSkill.color.toLowerCase() === c.hex ? 'is-act' : ''}" style="background:${c.hex};box-shadow:0 0 8px ${c.hex}66;"></button>
-                  `).join('')}
-                </div>
-              </div>
-
-              <div class="sk-preview-box">
-                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:rgba(196,181,253,0.7);">
-                  <span>即时分段预览（可直接悬浮检验提示）</span>
-                  <span data-sk-mini-summary style="font-weight:600;color:${escAttr(activeSkill.color)};">${escHtml((activeSkill.label || '').trim() || `已获得 ${stats.earnedTotal}%`)}</span>
-                </div>
-                <div class="sm-studio-track" data-sm-track>
-                  <div class="sm-studio-ticks">
-                    <span class="sm-studio-tick" style="left:25%;"></span>
-                    <span class="sm-studio-tick" style="left:50%;"></span>
-                    <span class="sm-studio-tick" style="left:75%;"></span>
-                  </div>
-                  <div class="sm-studio-track-inner" data-sk-mini-inner>
-                    ${buildStudioSkillSegmentsHtml(activeSkill, 0, 'modal-mini-')}
-                  </div>
-                </div>
-              </div>
-
-              <div class="sk-pane-head">
-                <span style="font-size:12px;font-weight:600;color:#f3e8ff;display:inline-flex;align-items:center;gap:6px;">
-                  <span class="sk-dot-earned"></span>
-                  <span>已获得分段 (${earned.length})</span>
-                </span>
-                <button data-sk-act="add-earned" type="button" class="btn-primary-glow" style="padding:3px 10px;font-size:11.5px;">+ 新增已获得</button>
-              </div>
-
-              <div style="display:flex;flex-direction:column;gap:8px;">
-                ${earned.map((seg, i) => renderSegCard(seg, i, earned, false)).join('') || '<div class="text-muted" style="text-align:center;padding:12px 0;">暂无已获得分段</div>'}
-              </div>
-
-              <div class="sk-pane-head sk-group-sep">
-                <span style="font-size:12px;font-weight:600;color:#cbd5e1;display:inline-flex;align-items:center;gap:6px;">
-                  <span class="sk-dot-locked"></span>
-                  <span>未获得分段 (${locked.length} · 始终排在进度条后方)</span>
-                </span>
-                <button data-sk-act="add-locked" type="button" class="btn-accent-locked">+ 新增未获得</button>
-              </div>
-
-              <div style="display:flex;flex-direction:column;gap:8px;">
-                ${locked.map((seg, i) => renderSegCard(seg, i, locked, true)).join('') || '<div class="text-muted" style="text-align:center;padding:12px 0;">可添加未获得分段展示后续目标（不强制填满 100%）</div>'}
-              </div>
-            `;
-          })() : '<div class="text-muted" style="text-align:center;padding:32px 0;">请在左侧选择或新增一个能力项</div>'}
+        <div class="sk-pane-right">
+          <div class="sk-sticky-head">${rightHeadHtml}</div>
+          <div class="sk-pane-scroll" data-sk-scroll="right">${rightBodyHtml}</div>
         </div>
       </div>
     `;
 
-    wireStudioSkillSegments(wrap);
+    if (preserveScroll) {
+      const ls = wrap.querySelector('[data-sk-scroll="left"]');
+      const rs = wrap.querySelector('[data-sk-scroll="right"]');
+      if (ls) ls.scrollTop = prevLeftScroll;
+      if (rs) rs.scrollTop = prevRightScroll;
+    }
 
-    wrap.querySelectorAll('[data-sk-meta]').forEach((inp) => {
-      inp.oninput = () => { skillDraft[inp.dataset.skMeta] = inp.value; };
-    });
+    wireStudioSkillSegments(wrap);
 
     wrap.querySelectorAll('[data-sk-select]').forEach((card) => {
       card.onclick = (e) => {
         if (e.target.closest('button')) return;
         skillSelectedId = card.dataset.skSelect;
-        renderSkillModalBody();
+        skExpandedSegId = null;
+        skConvertSegId = null;
+        renderSkillModalBody(false);
       };
     });
 
@@ -2831,18 +3293,22 @@
     if (addSkBtn) {
       addSkBtn.onclick = () => {
         const color = SKILL_COLOR_PRESETS[skillDraft.skills.length % SKILL_COLOR_PRESETS.length].hex;
+        const firstEarnedId = smUid('seg');
         const nextSk = {
           id: smUid('sk'),
           name: '新能力',
           color,
-          label: '初窥门径',
+          label: '起步阶段',
           segments: [
-            { id: smUid('seg'), delta: 10, locked: false, tag: '', date: '', reason: '记录这项能力的首次突破', color: '' },
+            { id: firstEarnedId, delta: 10, locked: false, tag: '', bindTo: '', title: '基础入门', desc: '记录这项能力的首次突破。', color: '' },
+            { id: smUid('seg'), delta: 15, locked: true, tag: '进阶目标', bindTo: firstEarnedId, title: '实战进阶', desc: '下一阶段的进阶目标或里程碑。', color: '' },
           ],
         };
         skillDraft.skills.push(nextSk);
         skillSelectedId = nextSk.id;
-        renderSkillModalBody();
+        skExpandedSegId = null;
+        skConvertSegId = null;
+        renderSkillModalBody(false);
       };
     }
 
@@ -2853,7 +3319,7 @@
         const t = i + Number(btn.dataset.dir);
         if (i < 0 || t < 0 || t >= skillDraft.skills.length) return;
         [skillDraft.skills[i], skillDraft.skills[t]] = [skillDraft.skills[t], skillDraft.skills[i]];
-        renderSkillModalBody();
+        renderSkillModalBody(true);
       };
     });
 
@@ -2862,18 +3328,38 @@
         e.stopPropagation();
         const id = btn.dataset.skDel;
         skillDraft.skills = skillDraft.skills.filter((s) => s.id !== id);
-        if (skillSelectedId === id) skillSelectedId = skillDraft.skills[0]?.id || null;
-        renderSkillModalBody();
+        if (skillSelectedId === id) {
+          skillSelectedId = skillDraft.skills[0]?.id || null;
+          skExpandedSegId = null;
+          skConvertSegId = null;
+        }
+        renderSkillModalBody(true);
       };
     });
 
     if (activeSkill) {
+      wrap.querySelectorAll('[data-sk-toggle-group]').forEach((head) => {
+        head.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          if (head.dataset.skToggleGroup === 'earned') skEarnedGroupOpen = !skEarnedGroupOpen;
+          else skLockedGroupOpen = !skLockedGroupOpen;
+          renderSkillModalBody(true);
+        };
+      });
+
+      wrap.querySelectorAll('[data-sk-toggle-seg]').forEach((row) => {
+        row.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          const sid = row.dataset.skToggleSeg;
+          skExpandedSegId = skExpandedSegId === sid ? null : sid;
+          renderSkillModalBody(true);
+        };
+      });
+
       const nameIn = wrap.querySelector('[data-sk-field="name"]');
       if (nameIn) {
         nameIn.oninput = () => {
           activeSkill.name = nameIn.value;
-          const lbl = wrap.querySelector(`[data-sk-select="${activeSkill.id}"] [data-sk-left-name]`);
-          if (lbl) lbl.textContent = activeSkill.name || '未命名能力';
           updateSkillModalMiniBar(activeSkill);
         };
       }
@@ -2888,43 +3374,131 @@
       if (colorIn) {
         colorIn.oninput = () => {
           activeSkill.color = colorIn.value;
-          renderSkillModalBody();
+          renderSkillModalBody(true);
         };
       }
       wrap.querySelectorAll('[data-sk-pick-color]').forEach((btn) => {
         btn.onclick = () => {
           activeSkill.color = btn.dataset.skPickColor;
-          renderSkillModalBody();
+          renderSkillModalBody(true);
         };
       });
 
       const addEarnedBtn = wrap.querySelector('[data-sk-act="add-earned"]');
       if (addEarnedBtn) {
-        addEarnedBtn.onclick = () => {
-          activeSkill.segments.push({ id: smUid('seg'), delta: 8, locked: false, tag: '', date: '', reason: '完成了新的练习或项目实践', color: '' });
-          renderSkillModalBody();
+        addEarnedBtn.onclick = (e) => {
+          e.stopPropagation();
+          const n = { id: smUid('seg'), delta: 8, locked: false, tag: '', bindTo: '', title: '新已达成阶段', desc: '', color: '' };
+          activeSkill.segments.push(n);
+          skEarnedGroupOpen = true;
+          skExpandedSegId = n.id;
+          renderSkillModalBody(true);
         };
       }
 
       const addLockedBtn = wrap.querySelector('[data-sk-act="add-locked"]');
       if (addLockedBtn) {
-        addLockedBtn.onclick = () => {
-          activeSkill.segments.push({ id: smUid('seg'), delta: 12, locked: true, tag: '进阶目标', date: '', reason: '下一阶段的进阶目标或待解锁内容', color: '' });
-          renderSkillModalBody();
+        addLockedBtn.onclick = (e) => {
+          e.stopPropagation();
+          const n = { id: smUid('seg'), delta: 10, locked: true, tag: '进阶目标', bindTo: '', title: '新未达成目标', desc: '', color: '' };
+          activeSkill.segments.push(n);
+          skLockedGroupOpen = true;
+          skExpandedSegId = n.id;
+          renderSkillModalBody(true);
         };
       }
 
-      wrap.querySelectorAll('[data-seg-toggle-lock]').forEach((btn) => {
+      wrap.querySelectorAll('[data-sk-add-bound-locked]').forEach((btn) => {
         btn.onclick = () => {
-          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.segToggleLock);
-          if (!seg) return;
-          seg.locked = !seg.locked;
-          if (seg.locked && !seg.tag) seg.tag = '进阶目标';
-          const { earned, locked } = getOrderedSkillSegments(activeSkill);
-          activeSkill.segments = [...earned, ...locked];
-          renderSkillModalBody();
+          const pid = btn.dataset.skAddBoundLocked;
+          const parent = activeSkill.segments.find((s) => s.id === pid);
+          const n = {
+            id: smUid('seg'),
+            delta: 8,
+            locked: true,
+            tag: '进阶目标',
+            bindTo: pid,
+            title: parent ? `${parent.title || '阶段'} · 进阶` : '绑定未达成',
+            desc: '',
+            color: '',
+          };
+          activeSkill.segments.push(n);
+          skLockedGroupOpen = true;
+          skExpandedSegId = n.id;
+          renderSkillModalBody(true);
+          showToast(`已新增绑定到「${parent?.title || '已达成'}」的未达成项`);
         };
       });
+
+      wrap.querySelectorAll('[data-sk-open-convert]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const sid = btn.dataset.skOpenConvert;
+          if (skConvertSegId === sid) {
+            skConvertSegId = null;
+          } else {
+            skConvertSegId = sid;
+            const seg = activeSkill.segments.find((s) => s.id === sid);
+            const mx = Math.max(0.5, Number(seg?.delta) || 5);
+            skConvertAmt = Math.min(mx, Math.max(0.5, Math.round(mx * 0.5 * 2) / 2));
+            skConvertTarget = '__new__';
+          }
+          renderSkillModalBody(true);
+        };
+      });
+
+      const closeConvBtn = wrap.querySelector('[data-sk-close-convert]');
+      if (closeConvBtn) {
+        closeConvBtn.onclick = () => {
+          skConvertSegId = null;
+          renderSkillModalBody(true);
+        };
+      }
+
+      const targetSel = wrap.querySelector('[data-sk-convert-target]');
+      if (targetSel) {
+        targetSel.onchange = () => { skConvertTarget = targetSel.value; };
+      }
+
+      const slider = wrap.querySelector('[data-sk-cv-slider]');
+      if (slider) {
+        const seg = activeSkill.segments.find((s) => s.id === skConvertSegId);
+        const segMax = Math.max(0.5, Number(seg?.delta) || 0.5);
+        const parent = seg?.bindTo ? activeSkill.segments.find((e) => e.id === seg.bindTo && !e.locked) : null;
+
+        const syncSliderVisual = (val) => {
+          skConvertAmt = val;
+          const rem = Number((segMax - val).toFixed(1));
+          const gRatio = (val / segMax) * 100;
+          const rRatio = Math.max(0, 100 - gRatio);
+          const gb = wrap.querySelector('[data-sk-cv-gain]');
+          const rb = wrap.querySelector('[data-sk-cv-rem]');
+          const at = wrap.querySelector('[data-sk-cv-amt]');
+          const rt = wrap.querySelector('[data-sk-cv-rem-txt]');
+          const pt = wrap.querySelector('[data-sk-cv-parent-txt]');
+          if (gb) gb.style.width = `${gRatio}%`;
+          if (rb) { rb.style.width = `${rRatio}%`; rb.style.display = rRatio <= 0.1 ? 'none' : ''; }
+          if (at) at.textContent = `+${val}%`;
+          if (rt) rt.textContent = rem <= 0 ? '✨ 该项将全部达成' : `剩余未达成 ${rem}%`;
+          if (pt && parent) pt.textContent = `${parent.delta}% → ${Number((parent.delta + val).toFixed(1))}%`;
+        };
+
+        slider.oninput = () => syncSliderVisual(Number(slider.value));
+        const maxBtn = wrap.querySelector('[data-sk-cv-max]');
+        if (maxBtn) {
+          maxBtn.onclick = () => {
+            slider.value = String(segMax);
+            syncSliderVisual(segMax);
+          };
+        }
+      }
+
+      const confirmConvBtn = wrap.querySelector('[data-sk-confirm-convert]');
+      if (confirmConvBtn) {
+        confirmConvBtn.onclick = () => {
+          executeSkillConversion(activeSkill, confirmConvBtn.dataset.skConfirmConvert, skConvertAmt, skConvertTarget);
+        };
+      }
 
       wrap.querySelectorAll('[data-seg-move]').forEach((btn) => {
         btn.onclick = () => {
@@ -2937,26 +3511,52 @@
           if (i < 0 || t < 0 || t >= group.length) return;
           [group[i], group[t]] = [group[t], group[i]];
           activeSkill.segments = [...earned, ...locked];
-          renderSkillModalBody();
+          renderSkillModalBody(true);
         };
       });
 
       wrap.querySelectorAll('[data-seg-del]').forEach((btn) => {
         btn.onclick = () => {
-          activeSkill.segments = activeSkill.segments.filter((s) => s.id !== btn.dataset.segDel);
-          renderSkillModalBody();
+          const id = btn.dataset.segDel;
+          activeSkill.segments = activeSkill.segments.filter((s) => s.id !== id);
+          activeSkill.segments.forEach((s) => { if (s.bindTo === id) s.bindTo = ''; });
+          if (skExpandedSegId === id) skExpandedSegId = null;
+          if (skConvertSegId === id) skConvertSegId = null;
+          renderSkillModalBody(true);
         };
       });
 
       wrap.querySelectorAll('[data-seg-field]').forEach((inp) => {
-        inp.oninput = () => {
+        const handler = () => {
           const seg = activeSkill.segments.find((s) => s.id === inp.dataset.segId);
           if (!seg) return;
           const field = inp.dataset.segField;
           if (field === 'delta') seg.delta = Math.max(0.5, Math.min(100, Number(inp.value) || 0));
           else seg[field] = inp.value;
+
+          if (field === 'bindTo') {
+            renderSkillModalBody(true);
+            return;
+          }
+          if (field === 'title') {
+            const rt = wrap.querySelector(`[data-sk-row-title="${seg.id}"]`);
+            if (rt) rt.textContent = seg.title || (seg.locked ? '未命名目标' : '未命名分段');
+          }
+          if (field === 'delta') {
+            const rd = wrap.querySelector(`[data-sk-row-delta="${seg.id}"]`);
+            if (rd) rd.textContent = seg.locked ? `~${seg.delta}%` : `+${seg.delta}%`;
+          }
+          if (field === 'tag') {
+            const rtag = wrap.querySelector(`[data-sk-row-tag="${seg.id}"]`);
+            if (rtag) {
+              rtag.textContent = seg.tag || '';
+              rtag.style.display = seg.tag ? '' : 'none';
+            }
+          }
           updateSkillModalMiniBar(activeSkill);
         };
+        if (inp.tagName === 'SELECT') inp.onchange = handler;
+        else inp.oninput = handler;
       });
     }
   }
