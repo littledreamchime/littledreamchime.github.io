@@ -41,7 +41,6 @@
   let DEVLOG_ZONES = [];
   let DOCS = [];
   let ASSET_MAP = {}; // diskPath -> { path, size, mtime }
-  let DEFAULT_SKILL_ICONS = []; // [{ filename, src }] from public/skill-icons/
   let GIT_CHANGES = [];
   let GIT_META = {};
   const folderOpenState = { WebApp: true, Artworks: true, 'Personal_Blog-Web': true, 'Border_Commander-Game': true };
@@ -72,13 +71,7 @@
 
   function resolveAssetKey(doc, src) {
     if (!src) return null;
-    if (
-      src.startsWith('data:') ||
-      src.startsWith('http://') ||
-      src.startsWith('https://') ||
-      src.startsWith('/__editor_api/') ||
-      src.startsWith('/skill-icons/')
-    ) {
+    if (src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/__editor_api/')) {
       return src;
     }
     if (src.startsWith('../_images/')) {
@@ -109,13 +102,7 @@
   function getAssetUrl(doc, rawPath) {
     const key = resolveAssetKey(doc, rawPath);
     if (!key) return '';
-    if (
-      key.startsWith('data:') ||
-      key.startsWith('http://') ||
-      key.startsWith('https://') ||
-      key.startsWith('/__editor_api/') ||
-      key.startsWith('/skill-icons/')
-    ) {
+    if (key.startsWith('data:') || key.startsWith('http://') || key.startsWith('https://') || key.startsWith('/__editor_api/')) {
       return key;
     }
     const meta = ASSET_MAP[key];
@@ -179,7 +166,6 @@
     }));
     DOCS = data.docs || [];
     ASSET_MAP = data.assets || {};
-    DEFAULT_SKILL_ICONS = data.skillIcons || [];
     GIT_CHANGES = data.gitChanges || [];
     GIT_META = data.gitMeta || {};
 
@@ -925,6 +911,14 @@
   }
 
   function createDefaultSkillMatrixData() {
+    const doc = getDoc();
+    const pickIfExists = (fname, label) => {
+      if (!doc || !doc.imgFolder) return null;
+      const diskPath = `${doc.imgFolder}/${fname}`;
+      if (!ASSET_MAP[diskPath]) return null;
+      return { src: `${doc.relImgPrefix}/${fname}`, label, color: '#ffffff' };
+    };
+    const stackOf = (...pairs) => pairs.map(([f, l]) => pickIfExists(f, l)).filter(Boolean);
     const artEarned1 = smUid('seg');
     const artEarned2 = smUid('seg');
     const codeEarned1 = smUid('seg');
@@ -948,10 +942,7 @@
               title: 'Blender 3D 建模基础',
               desc: '掌握硬表面倒角、卡线与低多边形拓扑训练。',
               color: '',
-              stack: [
-                { src: '/skill-icons/blender.svg', label: 'Blender', color: '#ffffff' },
-                { src: '/skill-icons/maya.svg', label: 'Maya', color: '#ffffff' },
-              ],
+              stack: stackOf(['blender.svg', 'Blender'], ['maya.svg', 'Maya']),
             },
             {
               id: artEarned2,
@@ -962,10 +953,7 @@
               title: 'PBR 贴图与打光实践',
               desc: '完成《Sword 3D Model》UV 拆分、高烘低与材质表现。',
               color: '',
-              stack: [
-                { src: '/skill-icons/blender.svg', label: 'Blender', color: '#ffffff' },
-                { src: '/skill-icons/substance-painter.svg', label: 'Substance Painter', color: '#ffffff' },
-              ],
+              stack: stackOf(['blender.svg', 'Blender'], ['substance-painter.svg', 'Substance Painter']),
             },
             {
               id: smUid('seg'),
@@ -976,10 +964,7 @@
               title: '角色雕刻与动态拓扑',
               desc: '独立完成角色高模雕刻、重拓扑与骨骼绑定全流程。',
               color: '',
-              stack: [
-                { src: '/skill-icons/blender.svg', label: 'Blender', color: '#ffffff' },
-                { src: '/skill-icons/zbrush.svg', label: 'ZBrush', color: '#ffffff' },
-              ],
+              stack: stackOf(['blender.svg', 'Blender'], ['zbrush.svg', 'ZBrush']),
             },
           ],
         },
@@ -998,10 +983,7 @@
               title: 'Astro 博客与本地 Studio',
               desc: '使用 Astro + TypeScript 搭建个人交互博客。\n编写本地 Dreamchime Studio 所见即所得编辑器。',
               color: '',
-              stack: [
-                { src: '/skill-icons/astro.svg', label: 'Astro', color: '#ffffff' },
-                { src: '/skill-icons/typescript.svg', label: 'TypeScript', color: '#ffffff' },
-              ],
+              stack: stackOf(['astro.svg', 'Astro'], ['typescript.svg', 'TypeScript']),
             },
             {
               id: smUid('seg'),
@@ -1012,10 +994,7 @@
               title: '图形管线与引擎架构',
               desc: '深入底层图形渲染管线与高性能交互架构设计。',
               color: '',
-              stack: [
-                { src: '/skill-icons/unity.svg', label: 'Unity', color: '#ffffff' },
-                { src: '/skill-icons/opengl.svg', label: 'OpenGL', color: '#ffffff' },
-              ],
+              stack: stackOf(['unity.svg', 'Unity'], ['opengl.svg', 'OpenGL']),
             },
           ],
         },
@@ -1851,7 +1830,7 @@
   let skConvertAmt = 5;
   let skConvertTarget = '__new__';
   let skPickerSegId = null;
-  let skPickerMode = 'defaults'; // 'defaults' | 'article' | 'create-svg'
+  let skPickerMode = 'article'; // 'article' | 'create-svg'
   let skPickerSearch = '';
   let skSvgDraftName = 'custom-tool.svg';
   let skSvgDraftLabel = '';
@@ -3012,15 +2991,6 @@
       });
   }
 
-  function getDefaultSkillIconAssets() {
-    return (DEFAULT_SKILL_ICONS || []).map((ic) => ({
-      relPath: ic.src,
-      filename: ic.filename,
-      defaultLabel: inferStackIconLabel(ic.filename),
-      previewUrl: ic.src,
-    }));
-  }
-
   function countSkillAssetUsage(src) {
     if (!skillDraft || !skillDraft.skills) return 0;
     let c = 0;
@@ -3101,13 +3071,11 @@
     if (!Array.isArray(seg.stack)) seg.stack = [];
 
     const doc = getDoc();
-    const defaultIcons = getDefaultSkillIconAssets();
     const articleAssets = getArticleSkillAssets(doc);
     const pickedSet = new Set(seg.stack.map((it) => it.src));
     const q = skPickerSearch.trim().toLowerCase();
 
-    const listSource = skPickerMode === 'article' ? articleAssets : defaultIcons;
-    const filtered = listSource.filter((a) => !q || a.filename.toLowerCase().includes(q) || a.defaultLabel.toLowerCase().includes(q));
+    const filtered = articleAssets.filter((a) => !q || a.filename.toLowerCase().includes(q) || a.defaultLabel.toLowerCase().includes(q));
 
     const previewSvgCode = skSvgDraftRaw.trim().startsWith('<svg')
       ? skSvgDraftRaw.trim()
@@ -3120,13 +3088,12 @@
         <div class="sk-picker-head">
           <div style="min-width:0;">
             <div class="truncate" style="font-size:13px;font-weight:600;color:#fff;">为「${escHtml(seg.title || '当前阶段')}」选取或创建图标</div>
-            <div class="mono truncate" style="font-size:11px;color:#7dd3fc;margin-top:1px;">默认纯白，添加后可单选颜色染色 · 已选 ${seg.stack.length} 项</div>
+            <div class="mono truncate" style="font-size:11px;color:#7dd3fc;margin-top:1px;">当前文章图片库：${escHtml(doc?.imgFolder || 'src/content/_Images_About')} · 已选 ${seg.stack.length} 项</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
             <div class="sk-modal-tabs">
-              <button type="button" data-pk-mode="defaults" class="sk-mtab-btn ${skPickerMode === 'defaults' ? 'is-active' : ''}">✨ 默认纯白 (${defaultIcons.length})</button>
-              <button type="button" data-pk-mode="article" class="sk-mtab-btn ${skPickerMode === 'article' ? 'is-active' : ''}">🖼 文章图库 (${articleAssets.length})</button>
-              <button type="button" data-pk-mode="create-svg" class="sk-mtab-btn ${skPickerMode === 'create-svg' ? 'is-active' : ''}">✎ 新建 SVG</button>
+              <button type="button" data-pk-mode="article" class="sk-mtab-btn ${skPickerMode !== 'create-svg' ? 'is-active' : ''}">🖼 当前文章图库 (${articleAssets.length})</button>
+              <button type="button" data-pk-mode="create-svg" class="sk-mtab-btn ${skPickerMode === 'create-svg' ? 'is-active' : ''}">✎ 新建纯白 SVG</button>
             </div>
             <button type="button" data-pk-close class="icon-action-btn" title="关闭">✕</button>
           </div>
@@ -3136,9 +3103,8 @@
           <div class="sk-picker-bar">
             <input data-pk-search type="text" class="field-input" style="max-width:250px;padding:4px 9px;" value="${escAttr(skPickerSearch)}" placeholder="按软件名或文件名筛选..." />
             <div style="display:flex;align-items:center;gap:8px;">
-              ${skPickerMode === 'article' && doc ? `<span class="mono text-muted" style="font-size:10.5px;">${escHtml(doc.imgFolder)}</span>` : ''}
               <label class="btn-accent-cyan" style="cursor:pointer;">
-                <span>⬆ 上传 SVG / PNG 到文章图库</span>
+                <span>⬆ 上传 SVG / PNG 到当前图库</span>
                 <input data-pk-upload type="file" accept="image/*,.svg" multiple class="hidden" />
               </label>
             </div>
@@ -3159,7 +3125,7 @@
                 `;
               }).join('')}
             </div>
-            ${!filtered.length ? `<div class="text-muted" style="text-align:center;padding:34px 0;">${skPickerMode === 'article' ? '当前文章图库暂无匹配图片，可点右上角直接上传或切换「✨ 默认纯白」' : '未找到匹配的默认图标'}</div>` : ''}
+            ${!filtered.length ? `<div class="text-muted" style="text-align:center;padding:34px 0;">当前文章图库暂无匹配图片，可点右上角直接上传或切换「✎ 新建纯白 SVG」</div>` : ''}
           </div>
         ` : `
           <div class="sk-picker-scroll" style="display:flex;flex-direction:column;gap:12px;">
@@ -3467,18 +3433,17 @@
       return;
     }
 
-    /* ----- TAB 3: Default White Icons & Current Article Image Library ----- */
+    /* ----- TAB 3: Current Article Image Library ----- */
     if (skillModalTab === 'assets') {
       const doc = getDoc();
-      const defaultIcons = getDefaultSkillIconAssets();
       const articleAssets = getArticleSkillAssets(doc);
       wrap.innerHTML = `
         <div class="sk-meta-view" style="padding:16px 20px;">
-          <div style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
+          <div style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.025);border:1px solid rgba(167,139,250,0.18);">
               <div>
                 <div style="font-size:12.5px;font-weight:600;color:#fff;">当前文章图片库 <span class="mono" style="color:#7dd3fc;">${escHtml(doc?.imgFolder || 'src/content/_Images_About')}</span></div>
-                <div class="text-muted" style="font-size:11px;margin-top:2px;">上传的 SVG / PNG 直接存入当前文章图片库，可在任意分段展开面板中引用并染色</div>
+                <div class="text-muted" style="font-size:11px;margin-top:2px;">图库中的所有 SVG / PNG 均可在能力分段中直接引用，并支持自由选色染色（默认纯白）</div>
               </div>
               <label class="btn-accent-cyan" style="cursor:pointer;">
                 <span>⬆ 上传 SVG / PNG 到文章图库</span>
@@ -3505,26 +3470,7 @@
                   }).join('')}
                 </div>
               </div>
-            ` : `<div class="text-muted" style="text-align:center;padding:12px;border:1px dashed rgba(167,139,250,0.2);border-radius:10px;">当前文章图片库中暂无文件，可点上方上传</div>`}
-
-            <div>
-              <div style="font-size:12px;font-weight:600;color:#ddd6fe;margin-bottom:8px;">内置官方纯白 SVG 图标库 (${defaultIcons.length} · 位于 public/skill-icons/，引用后可自由染色)</div>
-              <div class="sk-asset-grid">
-                ${defaultIcons.map((a) => {
-                  const used = countSkillAssetUsage(a.relPath);
-                  return `
-                    <div class="sk-asset-tile" style="cursor:default;">
-                      <span class="sk-asset-usage mono" style="background:${used ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.05)'};color:${used ? '#7dd3fc' : 'rgba(196,181,253,0.48)'};">引用 ${used}</span>
-                      <div class="sk-asset-thumb"><img src="${escAttr(a.previewUrl)}" alt="${escAttr(a.filename)}" /></div>
-                      <div style="width:100%;text-align:center;min-width:0;">
-                        <div class="truncate" style="font-size:11.5px;font-weight:500;color:#fff;">${escHtml(a.defaultLabel)}</div>
-                        <div class="mono truncate" style="font-size:10px;color:rgba(196,181,253,0.55);">${escHtml(a.filename)}</div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
+            ` : `<div class="text-muted" style="text-align:center;padding:24px;border:1px dashed rgba(167,139,250,0.2);border-radius:10px;">当前文章图片库中暂无文件，可点上方上传</div>`}
           </div>
         </div>
       `;
@@ -3651,7 +3597,7 @@
                 `;
               }).join('')}
             </div>
-          ` : `<div class="text-muted" style="font-size:11px;">尚未引用图标 · 点右上角可选用 36 个官方纯白 SVG 或当前文章图片库</div>`}
+          ` : `<div class="text-muted" style="font-size:11px;">尚未引用图标 · 点右上角可从当前文章图片库选取、上传或新建纯白 SVG</div>`}
         </div>
       `;
     };
@@ -4093,7 +4039,7 @@
       wrap.querySelectorAll('[data-sk-open-picker]').forEach((btn) => {
         btn.onclick = () => {
           skPickerSegId = btn.dataset.skOpenPicker;
-          skPickerMode = 'defaults';
+          skPickerMode = 'article';
           skPickerSearch = '';
           renderSkillAssetPicker();
         };
