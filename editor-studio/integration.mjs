@@ -554,8 +554,21 @@ async function readWorkspaceState() {
     });
   }
 
+  const skillIcons = [];
+  const skillIconsDir = path.join(PROJECT_ROOT, 'public', 'skill-icons');
+  if (fs.existsSync(skillIconsDir)) {
+    for (const ent of fs.readdirSync(skillIconsDir, { withFileTypes: true })) {
+      if (!ent.isFile() || !/\.(svg|png|webp|jpg|jpeg|gif|avif)$/i.test(ent.name)) continue;
+      skillIcons.push({
+        filename: ent.name,
+        src: `/skill-icons/${ent.name}`,
+      });
+    }
+    skillIcons.sort((a, b) => a.filename.localeCompare(b.filename));
+  }
+
   const [gitChanges, gitMeta] = await Promise.all([getGitChanges(), getGitPublishMeta()]);
-  return { blogFolders, devlogZones, docs, assets, gitChanges, gitMeta };
+  return { blogFolders, devlogZones, docs, assets, skillIcons, gitChanges, gitMeta };
 }
 
 function isLocalhostRequest(req) {

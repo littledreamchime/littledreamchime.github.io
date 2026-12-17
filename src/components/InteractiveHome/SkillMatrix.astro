@@ -1,4 +1,10 @@
 ---
+export interface SkillStackIcon {
+	src: string;
+	label?: string;
+	color?: string;
+}
+
 export interface SkillSegment {
 	id?: string;
 	delta: number;
@@ -11,6 +17,7 @@ export interface SkillSegment {
 	bindTo?: string;
 	date?: string;
 	color?: string;
+	stack?: SkillStackIcon[];
 }
 
 export interface SkillItem {
@@ -602,6 +609,81 @@ function serializeInitialProps(
 		word-break: break-word;
 	}
 
+	.sm-tooltip__stack {
+		margin-top: 0.625rem;
+		padding-top: 0.55rem;
+		border-top: 1px solid rgba(167, 139, 250, 0.18);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem;
+	}
+
+	.sm-tooltip.is-locked-tip .sm-tooltip__stack {
+		border-top-style: dashed;
+		border-top-color: rgba(167, 139, 250, 0.22);
+	}
+
+	.sm-tooltip__stack-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.32rem;
+		padding: 0.2rem 0.5rem 0.2rem 0.34rem;
+		border-radius: 7px;
+		background: rgba(255, 255, 255, 0.055);
+		border: 1px solid rgba(var(--chip-rgb, 167, 139, 250), 0.34);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+		font-size: 0.7rem;
+		font-weight: 500;
+		color: #f1f5f9;
+		line-height: 1.2;
+	}
+
+	.sm-tooltip__stack-chip.is-icon-only {
+		padding: 0;
+		width: 28px;
+		height: 28px;
+		justify-content: center;
+		border-radius: 8px;
+	}
+
+	.sm-tooltip.is-locked-tip .sm-tooltip__stack-chip {
+		background: rgba(255, 255, 255, 0.035);
+		border-style: dashed;
+		color: rgba(203, 213, 225, 0.88);
+	}
+
+	.sm-tooltip__stack-mask {
+		display: inline-block;
+		width: 17px;
+		height: 17px;
+		flex-shrink: 0;
+		background-color: var(--icon-tint, #ffffff);
+		-webkit-mask-image: var(--icon-mask);
+		mask-image: var(--icon-mask);
+		-webkit-mask-repeat: no-repeat;
+		mask-repeat: no-repeat;
+		-webkit-mask-position: center;
+		mask-position: center;
+		-webkit-mask-size: contain;
+		mask-size: contain;
+	}
+
+	.sm-tooltip__stack-img {
+		width: 17px;
+		height: 17px;
+		object-fit: contain;
+		display: block;
+		flex-shrink: 0;
+		border-radius: 3px;
+	}
+
+	.sm-tooltip__stack-chip.is-icon-only .sm-tooltip__stack-mask,
+	.sm-tooltip__stack-chip.is-icon-only .sm-tooltip__stack-img {
+		width: 19px;
+		height: 19px;
+	}
+
 	@media (max-width: 768px) {
 		.sm-card {
 			margin: 1.25rem 0;
@@ -620,6 +702,12 @@ function serializeInitialProps(
 </style>
 
 <script>
+	interface ParsedStackIcon {
+		src: string;
+		label: string;
+		color: string;
+	}
+
 	interface ParsedSegment {
 		id: string;
 		rawId: string;
@@ -631,6 +719,7 @@ function serializeInitialProps(
 		title: string;
 		desc: string;
 		color: string;
+		stack: ParsedStackIcon[];
 	}
 
 	interface ParsedSkill {
@@ -708,7 +797,40 @@ function serializeInitialProps(
 		});
 	}
 
-	function parseSkillsDsl(rawText: string): ParsedMatrix | null {
+	function parseStackLine(rawList: string, assetMap: Record<string, string>): ParsedStackIcon[] {
+		const out: ParsedStackIcon[] = [];
+		const entries = String(rawList || '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		for (const entry of entries) {
+			const m = entry.match(/^([^(]+?)(?:\(([^)]*)\))?$/);
+			if (!m) continue;
+			const rawSrc = m[1]!.trim();
+			if (!rawSrc) continue;
+			const resolvedSrc = assetMap[rawSrc] || rawSrc;
+			let label = '';
+			let color = '#ffffff';
+			if (m[2] !== undefined) {
+				const parts = m[2].split('|').map((s) => s.trim());
+				if (parts.length >= 2) {
+					label = parts[0] || '';
+					color = parts[1] || '#ffffff';
+				} else {
+					const only = parts[0] || '';
+					if (/^(?:#[0-9a-f]{3,6}|original)$/i.test(only)) {
+						color = only;
+					} else {
+						label = only;
+					}
+				}
+			}
+			out.push({ src: resolvedSrc, label, color });
+		}
+		return out;
+	}
+
+	function parseSkillsDsl(rawText: string, assetMap: Record<string, string> = {}): ParsedMatrix | null {
 		const lines = String(rawText || '')
 			.replace(/\r\n/g, '\n')
 			.split('\n');
@@ -764,7 +886,12 @@ function serializeInitialProps(
 					t.startsWith('~') ||
 					/^(?:title|badge|subtitle)\s*:/i.test(t);
 				if (!isNextControl && (rawLine === '' || rawLine.startsWith('  ') || rawLine.startsWith('\t'))) {
-					descLines.push(rawLine === '' ? '' : rawLine.replace(/^(?:    |  |\t)/, ''));
+					const stackMatch = t.match(/^(?:stack|icons)\s*:\s*(.+)$/i);
+					if (stackMatch) {
+						curSeg.stack.push(...parseStackLine(stackMatch[1]!, assetMap));
+					} else {
+						descLines.push(rawLine === '' ? '' : rawLine.replace(/^(?:    |  |\t)/, ''));
+					}
 					continue;
 				}
 				flushSegDesc();
@@ -867,6 +994,7 @@ function serializeInitialProps(
 					title,
 					desc: '',
 					color,
+					stack: [],
 				};
 				curSkill.segments.push(seg);
 				curSeg = seg;
@@ -931,6 +1059,7 @@ function serializeInitialProps(
 						const maxWidthExpr = `calc(100% - ${leftPct}%)`;
 						const segKey = `c${cardIndex}-r${rowIdx}-s${globalIdx}`;
 						const segTitle = seg.title || sk.name;
+						const stackJson = JSON.stringify(seg.stack || []);
 
 						if (!isLocked) {
 							const eIdx = earned.indexOf(seg);
@@ -958,6 +1087,7 @@ function serializeInitialProps(
 									data-tag=""
 									data-title="${escAttr(segTitle)}"
 									data-desc="${escAttr(seg.desc || '')}"
+									data-stack="${escAttr(stackJson)}"
 									style="
 										left: ${leftPct}%;
 										width: ${widthExpr};
@@ -988,6 +1118,7 @@ function serializeInitialProps(
 									data-tag="${escAttr(seg.tag || '')}"
 									data-title="${escAttr(segTitle)}"
 									data-desc="${escAttr(seg.desc || '')}"
+									data-stack="${escAttr(stackJson)}"
 									style="
 										left: ${leftPct}%;
 										width: ${widthExpr};
@@ -1120,6 +1251,15 @@ function serializeInitialProps(
 			const rgb = hexToRgb(color);
 			const lockedTag = (d.tag || '').trim();
 			const descText = (d.desc || '').trim();
+			let stack: ParsedStackIcon[] = [];
+			try {
+				const parsedStack = JSON.parse(d.stack || '[]');
+				if (Array.isArray(parsedStack)) {
+					stack = parsedStack.filter((it) => it && typeof it.src === 'string' && it.src.trim() !== '');
+				}
+			} catch {
+				stack = [];
+			}
 
 			const dotHtml = isLocked
 				? `<span class="sm-dot--locked" style="border:1.5px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.85); background:rgba(${rgb.r},${rgb.g},${rgb.b},0.16);"></span>`
@@ -1131,6 +1271,26 @@ function serializeInitialProps(
 					: ''
 				: `<span class="sm-tooltip__delta" style="background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22); color:${escAttr(color)}; border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>`;
 
+			const stackHtml = stack.length
+				? `<div class="sm-tooltip__stack">
+						${stack
+							.map((item) => {
+								const lbl = (item.label || '').trim();
+								const tint = (item.color || '#ffffff').trim();
+								const isOriginal = tint.toLowerCase() === 'original';
+								const chipRgb = !isOriginal && /^#[0-9a-f]{3,6}$/i.test(tint) && tint.toLowerCase() !== '#ffffff' && tint.toLowerCase() !== '#fff'
+									? hexToRgb(tint)
+									: rgb;
+								const safeUrl = item.src.replace(/"/g, '%22');
+								const iconEl = isOriginal
+									? `<img src="${escAttr(item.src)}" alt="${escAttr(lbl)}" class="sm-tooltip__stack-img" />`
+									: `<span class="sm-tooltip__stack-mask" style="--icon-tint:${escAttr(tint)}; --icon-mask:url(&quot;${escAttr(safeUrl)}&quot;);" aria-hidden="true"></span>`;
+								return `<span class="sm-tooltip__stack-chip ${lbl ? '' : 'is-icon-only'}" style="--chip-rgb:${chipRgb.r}, ${chipRgb.g}, ${chipRgb.b};" title="${escAttr(lbl || item.src)}">${iconEl}${lbl ? `<span>${escHtml(lbl)}</span>` : ''}</span>`;
+							})
+							.join('')}
+					</div>`
+				: '';
+
 			tooltip.innerHTML = `
 				<div class="sm-tooltip__head ${descText ? 'has-desc' : ''}">
 					<div class="sm-tooltip__meta">
@@ -1140,6 +1300,7 @@ function serializeInitialProps(
 					${rightBadgeHtml}
 				</div>
 				${descText ? `<div class="sm-tooltip__desc" style="color:${isLocked ? 'rgba(203,213,225,0.88)' : '#dbeafe'};">${escHtml(descText)}</div>` : ''}
+				${stackHtml}
 			`;
 			stampScope(host, tooltip);
 
@@ -1247,6 +1408,15 @@ function serializeInitialProps(
 								title: String(seg.title || seg.reason || ''),
 								desc: String(seg.desc || ''),
 								color: String(seg.color || ''),
+								stack: Array.isArray(seg.stack)
+									? seg.stack
+											.filter((it: any) => it && it.src)
+											.map((it: any) => ({
+												src: String(it.src),
+												label: String(it.label || ''),
+												color: String(it.color || '#ffffff'),
+											}))
+									: [],
 							})),
 						})),
 					};
@@ -1271,7 +1441,17 @@ function serializeInitialProps(
 				const rawText = block.hasAttribute('data-skill-matrix-source')
 					? block.getAttribute('data-skill-matrix-source') || ''
 					: extractCodeBlockText(block);
-				const parsed = parseSkillsDsl(rawText);
+				let assetMap: Record<string, string> = {};
+				const rawAssets = block.getAttribute('data-skill-matrix-assets');
+				if (rawAssets) {
+					try {
+						const parsedMap = JSON.parse(rawAssets);
+						if (parsedMap && typeof parsedMap === 'object') assetMap = parsedMap;
+					} catch {
+						assetMap = {};
+					}
+				}
+				const parsed = parseSkillsDsl(rawText, assetMap);
 				if (!parsed) continue;
 				const card = buildMatrixCard(parsed, host, cardIdx++);
 				block.replaceWith(card);

@@ -41,6 +41,7 @@
   let DEVLOG_ZONES = [];
   let DOCS = [];
   let ASSET_MAP = {}; // diskPath -> { path, size, mtime }
+  let DEFAULT_SKILL_ICONS = []; // [{ filename, src }] from public/skill-icons/
   let GIT_CHANGES = [];
   let GIT_META = {};
   const folderOpenState = { WebApp: true, Artworks: true, 'Personal_Blog-Web': true, 'Border_Commander-Game': true };
@@ -71,7 +72,13 @@
 
   function resolveAssetKey(doc, src) {
     if (!src) return null;
-    if (src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/__editor_api/')) {
+    if (
+      src.startsWith('data:') ||
+      src.startsWith('http://') ||
+      src.startsWith('https://') ||
+      src.startsWith('/__editor_api/') ||
+      src.startsWith('/skill-icons/')
+    ) {
       return src;
     }
     if (src.startsWith('../_images/')) {
@@ -102,7 +109,13 @@
   function getAssetUrl(doc, rawPath) {
     const key = resolveAssetKey(doc, rawPath);
     if (!key) return '';
-    if (key.startsWith('data:') || key.startsWith('http://') || key.startsWith('https://') || key.startsWith('/__editor_api/')) {
+    if (
+      key.startsWith('data:') ||
+      key.startsWith('http://') ||
+      key.startsWith('https://') ||
+      key.startsWith('/__editor_api/') ||
+      key.startsWith('/skill-icons/')
+    ) {
       return key;
     }
     const meta = ASSET_MAP[key];
@@ -166,6 +179,7 @@
     }));
     DOCS = data.docs || [];
     ASSET_MAP = data.assets || {};
+    DEFAULT_SKILL_ICONS = data.skillIcons || [];
     GIT_CHANGES = data.gitChanges || [];
     GIT_META = data.gitMeta || {};
 
@@ -774,6 +788,124 @@
     };
   }
 
+  const SKILL_ICON_LABELS = {
+    'blender.svg': 'Blender',
+    'maya.svg': 'Maya',
+    'zbrush.svg': 'ZBrush',
+    'substance-painter.svg': 'Substance Painter',
+    'substance-designer.svg': 'Substance Designer',
+    'houdini.svg': 'Houdini',
+    'cinema4d.svg': 'Cinema 4D',
+    'unity.svg': 'Unity',
+    'unreal.svg': 'Unreal Engine',
+    'godot.svg': 'Godot',
+    'opengl.svg': 'OpenGL',
+    'webgl.svg': 'WebGL',
+    'threejs.svg': 'Three.js',
+    'photoshop.svg': 'Photoshop',
+    'aftereffects.svg': 'After Effects',
+    'premiere.svg': 'Premiere Pro',
+    'illustrator.svg': 'Illustrator',
+    'adobe.svg': 'Adobe',
+    'aseprite.svg': 'Aseprite',
+    'krita.svg': 'Krita',
+    'figma.svg': 'Figma',
+    'davinci.svg': 'DaVinci Resolve',
+    'astro.svg': 'Astro',
+    'typescript.svg': 'TypeScript',
+    'javascript.svg': 'JavaScript',
+    'cplusplus.svg': 'C++',
+    'csharp.svg': 'C#',
+    'c.svg': 'C',
+    'java.svg': 'Java',
+    'python.svg': 'Python',
+    'react.svg': 'React',
+    'tailwindcss.svg': 'Tailwind CSS',
+    'nodejs.svg': 'Node.js',
+    'git.svg': 'Git',
+    'github.svg': 'GitHub',
+    'vscode.svg': 'VS Code',
+  };
+
+  function inferStackIconLabel(filename) {
+    const base = String(filename || '').split('/').pop() || '';
+    if (SKILL_ICON_LABELS[base.toLowerCase()]) return SKILL_ICON_LABELS[base.toLowerCase()];
+    return base.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+  }
+
+  function normalizeStackItem(item) {
+    if (!item || !item.src) return null;
+    return {
+      src: String(item.src).trim(),
+      label: String(item.label ?? ''),
+      color: String(item.color || '#ffffff').trim() || '#ffffff',
+    };
+  }
+
+  function parseStackLine(rawList) {
+    const out = [];
+    const entries = String(rawList || '').split(',').map((s) => s.trim()).filter(Boolean);
+    for (const entry of entries) {
+      const m = entry.match(/^([^(]+?)(?:\(([^)]*)\))?$/);
+      if (!m) continue;
+      const src = m[1].trim();
+      if (!src) continue;
+      let label = '';
+      let color = '#ffffff';
+      if (m[2] !== undefined) {
+        const parts = m[2].split('|').map((s) => s.trim());
+        if (parts.length >= 2) {
+          label = parts[0] || '';
+          color = parts[1] || '#ffffff';
+        } else {
+          const only = parts[0] || '';
+          if (/^(?:#[0-9a-f]{3,6}|original)$/i.test(only)) color = only;
+          else label = only;
+        }
+      }
+      out.push({ src, label, color });
+    }
+    return out;
+  }
+
+  function serializeStackLine(stack) {
+    const clean = (Array.isArray(stack) ? stack : []).map(normalizeStackItem).filter(Boolean);
+    if (!clean.length) return '';
+    return clean.map((item) => {
+      const lbl = item.label.trim().replace(/[()|,]/g, ' ');
+      const col = (item.color || '#ffffff').trim();
+      const isDefaultWhite = col.toLowerCase() === '#ffffff' || col.toLowerCase() === '#fff';
+      if (lbl && !isDefaultWhite) return `${item.src}(${lbl}|${col})`;
+      if (lbl) return `${item.src}(${lbl})`;
+      if (!isDefaultWhite) return `${item.src}(|${col})`;
+      return item.src;
+    }).join(', ');
+  }
+
+  function renderStudioTintedIconHtml(src, color, maskClass, imgClass, alt = '') {
+    const resolved = getAssetUrl(getDoc(), src);
+    if (!resolved) return '<span style="font-size:11px;">🖼</span>';
+    const tint = String(color || '#ffffff').trim();
+    if (tint.toLowerCase() === 'original') {
+      return `<img src="${escAttr(resolved)}" alt="${escAttr(alt)}" class="${imgClass}" />`;
+    }
+    const safeUrl = resolved.replace(/"/g, '%22');
+    return `<span class="${maskClass}" style="--icon-tint:${escAttr(tint)};--icon-mask:url(&quot;${escAttr(safeUrl)}&quot;);" aria-hidden="true"></span>`;
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function buildGeneratedWhiteSvg(text) {
+    const cleanTxt = String(text || 'UI').trim().slice(0, 4) || 'UI';
+    const fs = cleanTxt.length <= 1 ? 15 : cleanTxt.length === 2 ? 12.5 : cleanTxt.length === 3 ? 10 : 8.5;
+    return `<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="6.5" fill="none" stroke="#ffffff" stroke-width="2"/><text x="16" y="20.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="${fs}" font-weight="800" fill="#ffffff">${escHtml(cleanTxt)}</text></svg>`;
+  }
+
   function normalizeSkillSegment(seg) {
     const out = Object.assign({}, seg);
     if (!out.id) out.id = smUid('seg');
@@ -787,6 +919,7 @@
       : String(out.reason || '');
     out.desc = out.desc ?? '';
     out.color = out.color || '';
+    out.stack = Array.isArray(out.stack) ? out.stack.map(normalizeStackItem).filter(Boolean) : [];
     delete out.reason;
     return out;
   }
@@ -798,7 +931,7 @@
     return {
       title: '个人能力成长档案',
       badge: 'SKILL MATRIX',
-      subtitle: '悬浮或点击任意分段，查看短标题与详细成长说明',
+      subtitle: '悬浮或点击任意分段，查看短标题、详细说明与对应工具图标',
       skills: [
         {
           id: smUid('sk'),
@@ -815,6 +948,10 @@
               title: 'Blender 3D 建模基础',
               desc: '掌握硬表面倒角、卡线与低多边形拓扑训练。',
               color: '',
+              stack: [
+                { src: '/skill-icons/blender.svg', label: 'Blender', color: '#ffffff' },
+                { src: '/skill-icons/maya.svg', label: 'Maya', color: '#ffffff' },
+              ],
             },
             {
               id: artEarned2,
@@ -825,6 +962,10 @@
               title: 'PBR 贴图与打光实践',
               desc: '完成《Sword 3D Model》UV 拆分、高烘低与材质表现。',
               color: '',
+              stack: [
+                { src: '/skill-icons/blender.svg', label: 'Blender', color: '#ffffff' },
+                { src: '/skill-icons/substance-painter.svg', label: 'Substance Painter', color: '#ffffff' },
+              ],
             },
             {
               id: smUid('seg'),
@@ -835,6 +976,10 @@
               title: '角色雕刻与动态拓扑',
               desc: '独立完成角色高模雕刻、重拓扑与骨骼绑定全流程。',
               color: '',
+              stack: [
+                { src: '/skill-icons/blender.svg', label: 'Blender', color: '#ffffff' },
+                { src: '/skill-icons/zbrush.svg', label: 'ZBrush', color: '#ffffff' },
+              ],
             },
           ],
         },
@@ -853,6 +998,10 @@
               title: 'Astro 博客与本地 Studio',
               desc: '使用 Astro + TypeScript 搭建个人交互博客。\n编写本地 Dreamchime Studio 所见即所得编辑器。',
               color: '',
+              stack: [
+                { src: '/skill-icons/astro.svg', label: 'Astro', color: '#ffffff' },
+                { src: '/skill-icons/typescript.svg', label: 'TypeScript', color: '#ffffff' },
+              ],
             },
             {
               id: smUid('seg'),
@@ -863,6 +1012,10 @@
               title: '图形管线与引擎架构',
               desc: '深入底层图形渲染管线与高性能交互架构设计。',
               color: '',
+              stack: [
+                { src: '/skill-icons/unity.svg', label: 'Unity', color: '#ffffff' },
+                { src: '/skill-icons/opengl.svg', label: 'OpenGL', color: '#ffffff' },
+              ],
             },
           ],
         },
@@ -895,14 +1048,20 @@
         if (referencedIds.has(s.id)) shortKeyMap.set(s.id, `g${seq++}`);
       });
 
-      earned.forEach((seg) => {
-        const title = String(seg.title || seg.reason || '未命名分段').replace(/\r?\n/g, ' ').trim();
-        const keyPart = shortKeyMap.has(seg.id) ? ` [id:${shortKeyMap.get(seg.id)}]` : '';
-        lines.push(`  +${seg.delta}% | ${title}${keyPart}`);
+      const pushSegDetails = (seg) => {
         const dLines = String(seg.desc || '').replace(/\r\n/g, '\n').split('\n');
         if (dLines.some((l) => l.trim() !== '')) {
           dLines.forEach((dl) => lines.push(`    ${dl}`));
         }
+        const stackStr = serializeStackLine(seg.stack);
+        if (stackStr) lines.push(`    stack: ${stackStr}`);
+      };
+
+      earned.forEach((seg) => {
+        const title = String(seg.title || seg.reason || '未命名分段').replace(/\r?\n/g, ' ').trim();
+        const keyPart = shortKeyMap.has(seg.id) ? ` [id:${shortKeyMap.get(seg.id)}]` : '';
+        lines.push(`  +${seg.delta}% | ${title}${keyPart}`);
+        pushSegDetails(seg);
       });
 
       locked.forEach((seg) => {
@@ -911,10 +1070,7 @@
         const bindPart = seg.bindTo && shortKeyMap.has(seg.bindTo) ? ` [->${shortKeyMap.get(seg.bindTo)}]` : '';
         if (tag) lines.push(`  ~${seg.delta}% | ${tag} | ${title}${bindPart}`);
         else lines.push(`  ~${seg.delta}% | ${title}${bindPart}`);
-        const dLines = String(seg.desc || '').replace(/\r\n/g, '\n').split('\n');
-        if (dLines.some((l) => l.trim() !== '')) {
-          dLines.forEach((dl) => lines.push(`    ${dl}`));
-        }
+        pushSegDetails(seg);
       });
     });
     return lines.join('\n');
@@ -977,7 +1133,12 @@
           t.startsWith('~') ||
           /^(?:title|badge|subtitle)\s*:/i.test(t);
         if (!isNextControl && (line === '' || line.startsWith('  ') || line.startsWith('\t'))) {
-          descLines.push(line === '' ? '' : line.replace(/^(?:    |  |\t)/, ''));
+          const stackM = t.match(/^(?:stack|icons)\s*:\s*(.+)$/i);
+          if (stackM) {
+            curSeg.stack.push(...parseStackLine(stackM[1]));
+          } else {
+            descLines.push(line === '' ? '' : line.replace(/^(?:    |  |\t)/, ''));
+          }
           continue;
         }
         flushSegDesc();
@@ -1067,6 +1228,7 @@
           title,
           desc: '',
           color,
+          stack: [],
         };
         curSkill.segments.push(seg);
         curSeg = seg;
@@ -1139,6 +1301,11 @@
     const lockedTag = (d.tag || '').trim();
     const titleText = (d.title || d.skillName || '未命名阶段').trim();
     const descText = (d.desc || '').trim();
+    let stack = [];
+    try {
+      const parsed = JSON.parse(d.stack || '[]');
+      if (Array.isArray(parsed)) stack = parsed.map(normalizeStackItem).filter(Boolean);
+    } catch { stack = []; }
 
     const dotHtml = isLocked
       ? `<span class="sm-studio-dot" style="border:1.5px dashed rgba(${rgb.r},${rgb.g},${rgb.b},0.85);background:rgba(${rgb.r},${rgb.g},${rgb.b},0.16);"></span>`
@@ -1150,6 +1317,21 @@
         : '')
       : `<span class="mono" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(${rgb.r},${rgb.g},${rgb.b},0.22);color:${escAttr(color)};border:1px solid rgba(${rgb.r},${rgb.g},${rgb.b},0.58);">+${escHtml(d.delta)}%</span>`;
 
+    const stackHtml = stack.length ? `
+      <div class="sm-studio-tip-stack">
+        ${stack.map((item) => {
+          const lbl = item.label.trim();
+          const tint = (item.color || '#ffffff').trim();
+          const isOrig = tint.toLowerCase() === 'original';
+          const chipRgb = !isOrig && /^#[0-9a-f]{3,6}$/i.test(tint) && tint.toLowerCase() !== '#ffffff' && tint.toLowerCase() !== '#fff'
+            ? smHexToRgb(tint)
+            : rgb;
+          const iconEl = renderStudioTintedIconHtml(item.src, tint, 'sm-studio-tip-mask', 'sm-studio-tip-img', lbl);
+          return `<span class="sm-studio-tip-chip ${lbl ? '' : 'is-icon-only'}" style="--chip-rgb:${chipRgb.r}, ${chipRgb.g}, ${chipRgb.b};" title="${escAttr(lbl || item.src)}">${iconEl}${lbl ? `<span>${escHtml(lbl)}</span>` : ''}</span>`;
+        }).join('')}
+      </div>
+    ` : '';
+
     studioSkillTooltipEl.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;${descText ? 'margin-bottom:7px;' : ''}">
         <div style="display:flex;align-items:center;gap:7px;min-width:0;">
@@ -1159,6 +1341,7 @@
         ${rightBadgeHtml}
       </div>
       ${descText ? `<div style="font-size:12px;line-height:1.6;color:${isLocked ? 'rgba(203,213,225,0.88)' : '#dbeafe'};white-space:pre-line;word-break:break-word;">${escHtml(descText)}</div>` : ''}
+      ${stackHtml}
     `;
     studioSkillTooltipEl.classList.toggle('is-locked-tip', isLocked);
     studioSkillTooltipEl.classList.toggle('is-pinned', pinned);
@@ -1239,6 +1422,7 @@
         ? seg.title
         : (seg.reason || sk.name || '未命名阶段');
       const segDesc = seg.desc || '';
+      const segStackJson = JSON.stringify((seg.stack || []).map(normalizeStackItem).filter(Boolean));
 
       if (!isLocked) {
         const eIdx = earned.indexOf(seg);
@@ -1266,6 +1450,7 @@
             data-tag=""
             data-title="${escAttr(segTitle)}"
             data-desc="${escAttr(segDesc)}"
+            data-stack="${escAttr(segStackJson)}"
             style="
               left:${leftPct}%;
               width:${widthExpr};
@@ -1296,6 +1481,7 @@
             data-tag="${escAttr(seg.tag || '')}"
             data-title="${escAttr(segTitle)}"
             data-desc="${escAttr(segDesc)}"
+            data-stack="${escAttr(segStackJson)}"
             style="
               left:${leftPct}%;
               width:${widthExpr};
@@ -1664,6 +1850,13 @@
   let skConvertSegId = null;
   let skConvertAmt = 5;
   let skConvertTarget = '__new__';
+  let skPickerSegId = null;
+  let skPickerMode = 'defaults'; // 'defaults' | 'article' | 'create-svg'
+  let skPickerSearch = '';
+  let skSvgDraftName = 'custom-tool.svg';
+  let skSvgDraftLabel = '';
+  let skSvgDraftText = '3D';
+  let skSvgDraftRaw = '';
 
   function hideAllContextMenus() {
     document.getElementById('text-ctx-menu').classList.add('hidden');
@@ -2607,6 +2800,7 @@
   document.querySelectorAll('.close-modal').forEach((b) => {
     b.onclick = () => {
       hideStudioSkillTooltip(true);
+      if (b.dataset.target === 'modal-skill') { skPickerSegId = null; renderSkillAssetPicker(); }
       document.getElementById(b.dataset.target).classList.add('hidden');
     };
   });
@@ -2614,12 +2808,18 @@
     m.addEventListener('click', (e) => {
       if (e.target === m) {
         hideStudioSkillTooltip(true);
+        if (m.id === 'modal-skill') { skPickerSegId = null; renderSkillAssetPicker(); }
         m.classList.add('hidden');
       }
     });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (skPickerSegId) {
+        skPickerSegId = null;
+        renderSkillAssetPicker();
+        return;
+      }
       hideAllContextMenus();
       hideStudioSkillTooltip(true);
       setCompDropdownOpen(false);
@@ -2787,8 +2987,315 @@
     skConvertSegId = null;
     skConvertAmt = 5;
     skConvertTarget = '__new__';
+    skPickerSegId = null;
+    renderSkillAssetPicker();
     renderSkillModalBody(false);
     document.getElementById('modal-skill').classList.remove('hidden');
+  }
+
+  function getArticleSkillAssets(doc) {
+    if (!doc || !doc.imgFolder) return [];
+    const prefix = doc.imgFolder + '/';
+    return Object.keys(ASSET_MAP)
+      .filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+      .sort()
+      .map((diskPath) => {
+        const filename = diskPath.slice(prefix.length);
+        const relPath = `${doc.relImgPrefix}/${filename}`;
+        return {
+          relPath,
+          diskPath,
+          filename,
+          defaultLabel: inferStackIconLabel(filename),
+          previewUrl: getAssetUrl(doc, relPath),
+        };
+      });
+  }
+
+  function getDefaultSkillIconAssets() {
+    return (DEFAULT_SKILL_ICONS || []).map((ic) => ({
+      relPath: ic.src,
+      filename: ic.filename,
+      defaultLabel: inferStackIconLabel(ic.filename),
+      previewUrl: ic.src,
+    }));
+  }
+
+  function countSkillAssetUsage(src) {
+    if (!skillDraft || !skillDraft.skills) return 0;
+    let c = 0;
+    skillDraft.skills.forEach((sk) => {
+      (sk.segments || []).forEach((seg) => {
+        if ((seg.stack || []).some((it) => it && it.src === src)) c++;
+      });
+    });
+    return c;
+  }
+
+  function uploadFileToDocImageLibrary(file, onDone) {
+    const doc = getDoc();
+    if (!file || !doc || !doc.imgFolder) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await apiPost('/__editor_api/upload-asset', {
+          targetDir: doc.imgFolder,
+          filename: file.name,
+          dataUrl: reader.result,
+        });
+        ASSET_MAP[res.diskPath] = { path: res.diskPath, size: res.size, mtime: Date.now() };
+        if (res.gitChanges) { GIT_CHANGES = res.gitChanges; updateHeader(); }
+        renderAssetsPanel();
+        const relPath = `${doc.relImgPrefix}/${res.filename}`;
+        showToast(`已写入当前文章图片库：${res.diskPath}`);
+        onDone && onDone({ relPath, filename: res.filename, defaultLabel: inferStackIconLabel(res.filename) });
+      } catch (err) {
+        showToast(`上传失败：${err.message}`);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function saveSvgToDocImageLibrary(rawFilename, svgCode, onDone) {
+    const doc = getDoc();
+    if (!doc || !doc.imgFolder) {
+      showToast('未检测到当前文章图库目录');
+      return;
+    }
+    let fname = String(rawFilename || 'custom-icon.svg').trim().replace(/\s+/g, '_');
+    if (!fname.toLowerCase().endsWith('.svg')) fname += '.svg';
+    const dataUrl = `data:image/svg+xml;base64,${utf8ToBase64(svgCode)}`;
+    try {
+      const res = await apiPost('/__editor_api/upload-asset', {
+        targetDir: doc.imgFolder,
+        filename: fname,
+        dataUrl,
+      });
+      ASSET_MAP[res.diskPath] = { path: res.diskPath, size: res.size, mtime: Date.now() };
+      if (res.gitChanges) { GIT_CHANGES = res.gitChanges; updateHeader(); }
+      renderAssetsPanel();
+      const relPath = `${doc.relImgPrefix}/${res.filename}`;
+      showToast(`✨ 已保存纯白 SVG 至文章图库：${res.diskPath}`);
+      onDone && onDone({ relPath, filename: res.filename, defaultLabel: inferStackIconLabel(res.filename) });
+    } catch (err) {
+      showToast(`保存 SVG 失败：${err.message}`);
+    }
+  }
+
+  function renderSkillAssetPicker() {
+    const overlay = document.getElementById('skill-asset-picker');
+    if (!overlay) return;
+    if (!skPickerSegId || !skillDraft) {
+      overlay.classList.add('hidden');
+      overlay.innerHTML = '';
+      return;
+    }
+    const activeSkill = (skillDraft.skills || []).find((s) => s.id === skillSelectedId);
+    const seg = activeSkill?.segments.find((s) => s.id === skPickerSegId);
+    if (!seg) {
+      skPickerSegId = null;
+      overlay.classList.add('hidden');
+      overlay.innerHTML = '';
+      return;
+    }
+    if (!Array.isArray(seg.stack)) seg.stack = [];
+
+    const doc = getDoc();
+    const defaultIcons = getDefaultSkillIconAssets();
+    const articleAssets = getArticleSkillAssets(doc);
+    const pickedSet = new Set(seg.stack.map((it) => it.src));
+    const q = skPickerSearch.trim().toLowerCase();
+
+    const listSource = skPickerMode === 'article' ? articleAssets : defaultIcons;
+    const filtered = listSource.filter((a) => !q || a.filename.toLowerCase().includes(q) || a.defaultLabel.toLowerCase().includes(q));
+
+    const previewSvgCode = skSvgDraftRaw.trim().startsWith('<svg')
+      ? skSvgDraftRaw.trim()
+      : buildGeneratedWhiteSvg(skSvgDraftText);
+    const previewSvgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewSvgCode)}`;
+
+    overlay.classList.remove('hidden');
+    overlay.innerHTML = `
+      <div class="sk-picker-dialog">
+        <div class="sk-picker-head">
+          <div style="min-width:0;">
+            <div class="truncate" style="font-size:13px;font-weight:600;color:#fff;">为「${escHtml(seg.title || '当前阶段')}」选取或创建图标</div>
+            <div class="mono truncate" style="font-size:11px;color:#7dd3fc;margin-top:1px;">默认纯白，添加后可单选颜色染色 · 已选 ${seg.stack.length} 项</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <div class="sk-modal-tabs">
+              <button type="button" data-pk-mode="defaults" class="sk-mtab-btn ${skPickerMode === 'defaults' ? 'is-active' : ''}">✨ 默认纯白 (${defaultIcons.length})</button>
+              <button type="button" data-pk-mode="article" class="sk-mtab-btn ${skPickerMode === 'article' ? 'is-active' : ''}">🖼 文章图库 (${articleAssets.length})</button>
+              <button type="button" data-pk-mode="create-svg" class="sk-mtab-btn ${skPickerMode === 'create-svg' ? 'is-active' : ''}">✎ 新建 SVG</button>
+            </div>
+            <button type="button" data-pk-close class="icon-action-btn" title="关闭">✕</button>
+          </div>
+        </div>
+
+        ${skPickerMode !== 'create-svg' ? `
+          <div class="sk-picker-bar">
+            <input data-pk-search type="text" class="field-input" style="max-width:250px;padding:4px 9px;" value="${escAttr(skPickerSearch)}" placeholder="按软件名或文件名筛选..." />
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${skPickerMode === 'article' && doc ? `<span class="mono text-muted" style="font-size:10.5px;">${escHtml(doc.imgFolder)}</span>` : ''}
+              <label class="btn-accent-cyan" style="cursor:pointer;">
+                <span>⬆ 上传 SVG / PNG 到文章图库</span>
+                <input data-pk-upload type="file" accept="image/*,.svg" multiple class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div class="sk-picker-scroll">
+            <div class="sk-asset-grid">
+              ${filtered.map((a) => {
+                const isPicked = pickedSet.has(a.relPath);
+                return `
+                  <div class="sk-asset-tile ${isPicked ? 'is-picked' : ''}" data-pk-toggle="${escAttr(a.relPath)}" data-pk-label="${escAttr(a.defaultLabel)}">
+                    <span class="sk-asset-check">✓</span>
+                    <div class="sk-asset-thumb"><img src="${escAttr(a.previewUrl)}" alt="${escAttr(a.filename)}" /></div>
+                    <div style="width:100%;text-align:center;min-width:0;">
+                      <div class="truncate" style="font-size:11.5px;font-weight:500;color:#fff;">${escHtml(a.defaultLabel)}</div>
+                      <div class="mono truncate" style="font-size:10px;color:rgba(196,181,253,0.55);">${escHtml(a.filename)}</div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            ${!filtered.length ? `<div class="text-muted" style="text-align:center;padding:34px 0;">${skPickerMode === 'article' ? '当前文章图库暂无匹配图片，可点右上角直接上传或切换「✨ 默认纯白」' : '未找到匹配的默认图标'}</div>` : ''}
+          </div>
+        ` : `
+          <div class="sk-picker-scroll" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="sk-svg-preview-card">
+              <div class="sk-svg-preview-box"><img id="sk-svg-prev-img" src="${escAttr(previewSvgUrl)}" alt="SVG Preview" /></div>
+              <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;">
+                <div style="font-size:12px;font-weight:600;color:#fff;">新建纯白 SVG 图标（落盘到当前文章图片库）</div>
+                <div class="mono truncate" style="font-size:11px;color:#7dd3fc;">保存目录：${escHtml(doc?.imgFolder || 'src/content/_Images_About')}/<span id="sk-svg-prev-fname">${escHtml(skSvgDraftName)}</span></div>
+                <div class="text-muted" style="font-size:11px;">生成纯白矢量图形，添加到技术栈后即可在主界面自由染色</div>
+              </div>
+            </div>
+
+            <div class="sk-create-grid-3">
+              <div class="prop-group">
+                <label class="prop-label">保存文件名 (.svg)</label>
+                <input data-pk-svg="name" type="text" class="field-input mono" value="${escAttr(skSvgDraftName)}" placeholder="my-tool.svg" />
+              </div>
+              <div class="prop-group">
+                <label class="prop-label">展示名称（可留空）</label>
+                <input data-pk-svg="label" type="text" class="field-input" value="${escAttr(skSvgDraftLabel)}" placeholder="留空则纯图标" />
+              </div>
+              <div class="prop-group">
+                <label class="prop-label">快捷纯白徽章字 (1-4字)</label>
+                <input data-pk-svg="text" type="text" maxlength="4" class="field-input mono" style="text-align:center;" value="${escAttr(skSvgDraftText)}" placeholder="3D" />
+              </div>
+            </div>
+
+            <div class="prop-group">
+              <label class="prop-label">
+                <span>或直接粘贴外部 &lt;svg&gt;...&lt;/svg&gt; 源码（填写后优先使用源码）</span>
+                <button type="button" data-pk-svg-clear class="glass-btn xs">清空源码</button>
+              </label>
+              <textarea data-pk-svg="raw" rows="5" class="field-textarea mono" style="font-size:11.5px;min-height:92px;" placeholder="<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;>...</svg>">${escHtml(skSvgDraftRaw)}</textarea>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" data-pk-svg-save class="btn-primary-glow">✨ 保存到当前文章图库并立即引用</button>
+            </div>
+          </div>
+        `}
+
+        <div class="sk-picker-foot">
+          <span class="text-muted" style="font-size:11px;">点图标即可多选/取消 · 返回后可为每个图标单独选色染色</span>
+          <button type="button" data-pk-close class="btn-primary-glow">完成 (${seg.stack.length})</button>
+        </div>
+      </div>
+    `;
+
+    overlay.querySelectorAll('[data-pk-close]').forEach((b) => {
+      b.onclick = () => { skPickerSegId = null; renderSkillAssetPicker(); };
+    });
+    overlay.onclick = (e) => {
+      if (e.target === overlay) { skPickerSegId = null; renderSkillAssetPicker(); }
+    };
+    overlay.querySelectorAll('[data-pk-mode]').forEach((b) => {
+      b.onclick = () => { skPickerMode = b.dataset.pkMode; renderSkillAssetPicker(); };
+    });
+
+    const searchIn = overlay.querySelector('[data-pk-search]');
+    if (searchIn) {
+      searchIn.oninput = () => {
+        skPickerSearch = searchIn.value;
+        renderSkillAssetPicker();
+        const again = overlay.querySelector('[data-pk-search]');
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+      };
+    }
+
+    const upIn = overlay.querySelector('[data-pk-upload]');
+    if (upIn) {
+      upIn.onchange = (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach((f) => {
+          uploadFileToDocImageLibrary(f, (uploaded) => {
+            if (!seg.stack.some((it) => it.src === uploaded.relPath)) {
+              seg.stack.push({ src: uploaded.relPath, label: uploaded.defaultLabel, color: '#ffffff' });
+            }
+            skPickerMode = 'article';
+            renderSkillModalBody(true);
+            renderSkillAssetPicker();
+          });
+        });
+        e.target.value = '';
+      };
+    }
+
+    overlay.querySelectorAll('[data-pk-toggle]').forEach((tile) => {
+      tile.onclick = () => {
+        const rel = tile.dataset.pkToggle;
+        const defLbl = tile.dataset.pkLabel || '';
+        const idx = seg.stack.findIndex((it) => it.src === rel);
+        if (idx >= 0) seg.stack.splice(idx, 1);
+        else seg.stack.push({ src: rel, label: defLbl, color: '#ffffff' });
+        renderSkillModalBody(true);
+        renderSkillAssetPicker();
+      };
+    });
+
+    const syncSvgPrev = () => {
+      const code = skSvgDraftRaw.trim().startsWith('<svg')
+        ? skSvgDraftRaw.trim()
+        : buildGeneratedWhiteSvg(skSvgDraftText);
+      const img = document.getElementById('sk-svg-prev-img');
+      if (img) img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code)}`;
+      const fn = document.getElementById('sk-svg-prev-fname');
+      if (fn) fn.textContent = skSvgDraftName.toLowerCase().endsWith('.svg') ? skSvgDraftName : `${skSvgDraftName || 'icon'}.svg`;
+    };
+    overlay.querySelectorAll('[data-pk-svg]').forEach((el) => {
+      el.oninput = () => {
+        const f = el.dataset.pkSvg;
+        if (f === 'name') skSvgDraftName = el.value;
+        else if (f === 'label') skSvgDraftLabel = el.value;
+        else if (f === 'text') skSvgDraftText = el.value;
+        else if (f === 'raw') skSvgDraftRaw = el.value;
+        syncSvgPrev();
+      };
+    });
+    const clearBtn = overlay.querySelector('[data-pk-svg-clear]');
+    if (clearBtn) clearBtn.onclick = () => { skSvgDraftRaw = ''; renderSkillAssetPicker(); };
+
+    const saveSvgBtn = overlay.querySelector('[data-pk-svg-save]');
+    if (saveSvgBtn) {
+      saveSvgBtn.onclick = () => {
+        const code = skSvgDraftRaw.trim().startsWith('<svg')
+          ? skSvgDraftRaw.trim()
+          : buildGeneratedWhiteSvg(skSvgDraftText);
+        saveSvgToDocImageLibrary(skSvgDraftName, code, (saved) => {
+          if (!seg.stack.some((it) => it.src === saved.relPath)) {
+            seg.stack.push({ src: saved.relPath, label: skSvgDraftLabel.trim(), color: '#ffffff' });
+          }
+          skPickerMode = 'article';
+          renderSkillModalBody(true);
+          renderSkillAssetPicker();
+        });
+      };
+    }
   }
 
   function executeSkillConversion(skill, lockedSegId, amount, explicitTargetId) {
@@ -2819,6 +3326,7 @@
         title: lockedSeg.title || '已达成阶段',
         desc: lockedSeg.desc || '',
         color: '',
+        stack: JSON.parse(JSON.stringify(lockedSeg.stack || [])),
       };
       skill.segments.push(created);
       targetEarned = created;
@@ -2959,6 +3467,79 @@
       return;
     }
 
+    /* ----- TAB 3: Default White Icons & Current Article Image Library ----- */
+    if (skillModalTab === 'assets') {
+      const doc = getDoc();
+      const defaultIcons = getDefaultSkillIconAssets();
+      const articleAssets = getArticleSkillAssets(doc);
+      wrap.innerHTML = `
+        <div class="sk-meta-view" style="padding:16px 20px;">
+          <div style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.025);border:1px solid rgba(167,139,250,0.18);">
+              <div>
+                <div style="font-size:12.5px;font-weight:600;color:#fff;">当前文章图片库 <span class="mono" style="color:#7dd3fc;">${escHtml(doc?.imgFolder || 'src/content/_Images_About')}</span></div>
+                <div class="text-muted" style="font-size:11px;margin-top:2px;">上传的 SVG / PNG 直接存入当前文章图片库，可在任意分段展开面板中引用并染色</div>
+              </div>
+              <label class="btn-accent-cyan" style="cursor:pointer;">
+                <span>⬆ 上传 SVG / PNG 到文章图库</span>
+                <input data-sk-lib-upload type="file" accept="image/*,.svg" multiple class="hidden" />
+              </label>
+            </div>
+
+            ${articleAssets.length ? `
+              <div>
+                <div style="font-size:12px;font-weight:600;color:#ddd6fe;margin-bottom:8px;">当前文章图片库 (${articleAssets.length})</div>
+                <div class="sk-asset-grid">
+                  ${articleAssets.map((a) => {
+                    const used = countSkillAssetUsage(a.relPath);
+                    return `
+                      <div class="sk-asset-tile" style="cursor:default;">
+                        <span class="sk-asset-usage mono" style="background:${used ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.05)'};color:${used ? '#7dd3fc' : 'rgba(196,181,253,0.48)'};">引用 ${used}</span>
+                        <div class="sk-asset-thumb"><img src="${escAttr(a.previewUrl)}" alt="${escAttr(a.filename)}" /></div>
+                        <div style="width:100%;text-align:center;min-width:0;">
+                          <div class="truncate" style="font-size:11.5px;font-weight:500;color:#fff;">${escHtml(a.defaultLabel)}</div>
+                          <div class="mono truncate" style="font-size:10px;color:rgba(196,181,253,0.55);">${escHtml(a.filename)}</div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : `<div class="text-muted" style="text-align:center;padding:12px;border:1px dashed rgba(167,139,250,0.2);border-radius:10px;">当前文章图片库中暂无文件，可点上方上传</div>`}
+
+            <div>
+              <div style="font-size:12px;font-weight:600;color:#ddd6fe;margin-bottom:8px;">内置官方纯白 SVG 图标库 (${defaultIcons.length} · 位于 public/skill-icons/，引用后可自由染色)</div>
+              <div class="sk-asset-grid">
+                ${defaultIcons.map((a) => {
+                  const used = countSkillAssetUsage(a.relPath);
+                  return `
+                    <div class="sk-asset-tile" style="cursor:default;">
+                      <span class="sk-asset-usage mono" style="background:${used ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.05)'};color:${used ? '#7dd3fc' : 'rgba(196,181,253,0.48)'};">引用 ${used}</span>
+                      <div class="sk-asset-thumb"><img src="${escAttr(a.previewUrl)}" alt="${escAttr(a.filename)}" /></div>
+                      <div style="width:100%;text-align:center;min-width:0;">
+                        <div class="truncate" style="font-size:11.5px;font-weight:500;color:#fff;">${escHtml(a.defaultLabel)}</div>
+                        <div class="mono truncate" style="font-size:10px;color:rgba(196,181,253,0.55);">${escHtml(a.filename)}</div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      const libUp = wrap.querySelector('[data-sk-lib-upload]');
+      if (libUp) {
+        libUp.onchange = (e) => {
+          Array.from(e.target.files || []).forEach((f) => {
+            uploadFileToDocImageLibrary(f, () => renderSkillModalBody(false));
+          });
+          e.target.value = '';
+        };
+      }
+      return;
+    }
+
     /* ----- TAB 1: Independent Dual-Scroll Skills & Segments Workspace ----- */
     if (!skillDraft.skills.some((s) => s.id === skillSelectedId)) {
       skillSelectedId = skillDraft.skills[0]?.id || null;
@@ -3016,6 +3597,65 @@
     let rightHeadHtml = '<span class="text-muted" style="font-size:12px;">请在左侧选择或新增一项能力</span>';
     let rightBodyHtml = '<div class="text-muted" style="text-align:center;padding:48px 0;">请在左侧选择或新增一个能力项</div>';
 
+    const renderSkRowMiniStack = (seg) => {
+      const stack = (seg.stack || []).map(normalizeStackItem).filter(Boolean);
+      if (!stack.length) return '';
+      return `
+        <span class="sk-row-mini-stack" data-sk-row-stack="${escAttr(seg.id)}">
+          ${stack.slice(0, 4).map((it) => `<span class="sk-row-mini-box" title="${escAttr(it.label || it.src)}">${renderStudioTintedIconHtml(it.src, it.color, 'sk-row-mini-mask', 'sk-row-mini-img', it.label)}</span>`).join('')}
+          ${stack.length > 4 ? `<span class="mono" style="font-size:10px;color:rgba(196,181,253,0.6);">+${stack.length - 4}</span>` : ''}
+        </span>
+      `;
+    };
+
+    const renderSkStackEditor = (seg) => {
+      const stack = (seg.stack || []).map(normalizeStackItem).filter(Boolean);
+      return `
+        <div class="sk-stack-box">
+          <div class="sk-stack-head">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:11.5px;font-weight:600;color:#ddd6fe;">🧩 悬浮底部图标</span>
+              <span class="text-muted" style="font-size:10.5px;">默认纯白，点色圆可染色 · 名称留空则纯图标</span>
+            </div>
+            <button type="button" data-sk-open-picker="${escAttr(seg.id)}" class="btn-accent-cyan" style="padding:2px 9px;font-size:11px;">🖼 选取 / 新建图标</button>
+          </div>
+          ${stack.length ? `
+            <div class="sk-stack-chips">
+              ${stack.map((item, sIdx) => {
+                const isOrig = (item.color || '#ffffff').toLowerCase() === 'original';
+                const pickerVal = /^#[0-9a-f]{6}$/i.test(item.color || '') ? item.color : '#ffffff';
+                const isWhite = !isOrig && (item.color || '#ffffff').toLowerCase() === '#ffffff';
+                return `
+                  <div class="sk-stack-chip">
+                    <span class="sk-stack-thumb" data-sk-chip-thumb="${escAttr(seg.id)}:${sIdx}">
+                      ${renderStudioTintedIconHtml(item.src, item.color, 'sk-stack-thumb-mask', 'sk-stack-thumb-img', item.label)}
+                    </span>
+                    <input
+                      type="text"
+                      class="sk-stack-name-in"
+                      data-sk-stack-label="${escAttr(seg.id)}"
+                      data-sk-stack-idx="${sIdx}"
+                      value="${escAttr(item.label || '')}"
+                      placeholder="纯图标"
+                      title="展示名称（留空则只显示图标）"
+                    />
+                    <label class="sk-stack-color-pill ${isOrig ? 'is-orig' : ''}" data-sk-chip-dot="${escAttr(seg.id)}:${sIdx}" style="${isOrig ? '' : `background:${escAttr(pickerVal)};`}" title="点击为该纯白 SVG/PNG 染色">
+                      <input type="color" data-sk-stack-color="${escAttr(seg.id)}" data-sk-stack-idx="${sIdx}" value="${escAttr(pickerVal)}" />
+                    </label>
+                    <button type="button" class="sk-stack-mode-btn ${isWhite ? 'is-act' : ''}" data-sk-stack-preset="${escAttr(seg.id)}" data-sk-stack-idx="${sIdx}" data-val="#ffffff" title="恢复纯白">白</button>
+                    <button type="button" class="sk-stack-mode-btn ${isOrig ? 'is-act' : ''}" data-sk-stack-preset="${escAttr(seg.id)}" data-sk-stack-idx="${sIdx}" data-val="original" title="保留图片原本颜色（适合彩色 PNG）">原色</button>
+                    <button type="button" class="glass-btn xs" style="padding:1px 4px;" data-sk-stack-move="${escAttr(seg.id)}" data-sk-stack-idx="${sIdx}" data-dir="-1" ${sIdx === 0 ? 'disabled' : ''}>←</button>
+                    <button type="button" class="glass-btn xs" style="padding:1px 4px;" data-sk-stack-move="${escAttr(seg.id)}" data-sk-stack-idx="${sIdx}" data-dir="1" ${sIdx === stack.length - 1 ? 'disabled' : ''}>→</button>
+                    <button type="button" class="glass-btn xs text-rose" style="padding:1px 5px;" data-sk-stack-del="${escAttr(seg.id)}" data-sk-stack-idx="${sIdx}">✕</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="text-muted" style="font-size:11px;">尚未引用图标 · 点右上角可选用 36 个官方纯白 SVG 或当前文章图片库</div>`}
+        </div>
+      `;
+    };
+
     if (activeSkill) {
       const stats = getSkillStats(activeSkill);
       const { earned, locked } = getOrderedSkillSegments(activeSkill);
@@ -3061,7 +3701,10 @@
                   ${(!isExp && firstLine) ? `<div class="truncate" style="font-size:11px;color:rgba(196,181,253,0.54);margin-top:2px;">${escHtml(firstLine)}</div>` : ''}
                 </div>
               </div>
-              <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(139,92,246,0.2);color:${escAttr(activeSkill.color)};">+${seg.delta}%</span>
+              <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+                ${renderSkRowMiniStack(seg)}
+                <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;flex-shrink:0;background:rgba(139,92,246,0.2);color:${seg.delta > 0 ? escAttr(activeSkill.color) : 'rgba(196,181,253,0.55)'};">+${seg.delta}%</span>
+              </div>
             </div>
 
             ${isExp ? `
@@ -3080,6 +3723,7 @@
                   <label class="prop-label">详细描述（支持按 Enter 换行）</label>
                   <textarea data-seg-id="${escAttr(seg.id)}" data-seg-field="desc" rows="3" class="field-textarea sk-desc-ta" placeholder="输入成长记录或作品说明...">${escHtml(seg.desc || '')}</textarea>
                 </div>
+                ${renderSkStackEditor(seg)}
                 <div class="sk-seg-foot">
                   <button data-sk-add-bound-locked="${escAttr(seg.id)}" type="button" class="btn-accent-locked">+ 绑定未达成分段</button>
                   <div style="display:flex;align-items:center;gap:4px;">
@@ -3120,6 +3764,7 @@
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+                ${renderSkRowMiniStack(seg)}
                 <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11.5px;color:rgba(196,181,253,0.74);">~${seg.delta}%</span>
                 <button data-sk-open-convert="${escAttr(seg.id)}" type="button" class="btn-convert ${isConv ? 'is-open' : ''}">⚡ 转化</button>
               </div>
@@ -3194,6 +3839,7 @@
                   <label class="prop-label">详细描述（支持按 Enter 换行）</label>
                   <textarea data-seg-id="${escAttr(seg.id)}" data-seg-field="desc" rows="3" class="field-textarea sk-desc-ta" placeholder="写下该阶段的达成标准或目标内容...">${escHtml(seg.desc || '')}</textarea>
                 </div>
+                ${renderSkStackEditor(seg)}
                 <div class="sk-seg-foot" style="justify-content:flex-end;">
                   <div style="display:flex;align-items:center;gap:4px;">
                     <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
@@ -3400,7 +4046,7 @@
       if (addEarnedBtn) {
         addEarnedBtn.onclick = (e) => {
           e.stopPropagation();
-          const n = { id: smUid('seg'), delta: 8, locked: false, tag: '', bindTo: '', title: '新已达成阶段', desc: '', color: '' };
+          const n = { id: smUid('seg'), delta: 8, locked: false, tag: '', bindTo: '', title: '新已达成阶段', desc: '', color: '', stack: [] };
           activeSkill.segments.push(n);
           skEarnedGroupOpen = true;
           skExpandedSegId = n.id;
@@ -3412,7 +4058,7 @@
       if (addLockedBtn) {
         addLockedBtn.onclick = (e) => {
           e.stopPropagation();
-          const n = { id: smUid('seg'), delta: 10, locked: true, tag: '进阶目标', bindTo: '', title: '新未达成目标', desc: '', color: '' };
+          const n = { id: smUid('seg'), delta: 10, locked: true, tag: '进阶目标', bindTo: '', title: '新未达成目标', desc: '', color: '', stack: [] };
           activeSkill.segments.push(n);
           skLockedGroupOpen = true;
           skExpandedSegId = n.id;
@@ -3433,12 +4079,88 @@
             title: parent ? `${parent.title || '阶段'} · 进阶` : '绑定未达成',
             desc: '',
             color: '',
+            stack: JSON.parse(JSON.stringify(parent?.stack || [])),
           };
           activeSkill.segments.push(n);
           skLockedGroupOpen = true;
           skExpandedSegId = n.id;
           renderSkillModalBody(true);
           showToast(`已新增绑定到「${parent?.title || '已达成'}」的未达成项`);
+        };
+      });
+
+      // Tech Stack Picker & Per-Icon Label / Color Tinting Controls
+      wrap.querySelectorAll('[data-sk-open-picker]').forEach((btn) => {
+        btn.onclick = () => {
+          skPickerSegId = btn.dataset.skOpenPicker;
+          skPickerMode = 'defaults';
+          skPickerSearch = '';
+          renderSkillAssetPicker();
+        };
+      });
+
+      wrap.querySelectorAll('[data-sk-stack-label]').forEach((inp) => {
+        inp.oninput = () => {
+          const seg = activeSkill.segments.find((s) => s.id === inp.dataset.skStackLabel);
+          const idx = Number(inp.dataset.skStackIdx);
+          if (!seg || !seg.stack || !seg.stack[idx]) return;
+          seg.stack[idx].label = inp.value;
+          updateSkillModalMiniBar(activeSkill);
+        };
+      });
+
+      wrap.querySelectorAll('[data-sk-stack-color]').forEach((inp) => {
+        inp.oninput = () => {
+          const seg = activeSkill.segments.find((s) => s.id === inp.dataset.skStackColor);
+          const idx = Number(inp.dataset.skStackIdx);
+          if (!seg || !seg.stack || !seg.stack[idx]) return;
+          const item = seg.stack[idx];
+          item.color = inp.value;
+
+          const thumb = wrap.querySelector(`[data-sk-chip-thumb="${seg.id}:${idx}"]`);
+          if (thumb) thumb.innerHTML = renderStudioTintedIconHtml(item.src, item.color, 'sk-stack-thumb-mask', 'sk-stack-thumb-img', item.label);
+          const dot = wrap.querySelector(`[data-sk-chip-dot="${seg.id}:${idx}"]`);
+          if (dot) { dot.classList.remove('is-orig'); dot.style.background = item.color; }
+          const chip = inp.closest('.sk-stack-chip');
+          if (chip) {
+            chip.querySelectorAll('.sk-stack-mode-btn').forEach((b) => {
+              b.classList.toggle('is-act', b.dataset.val === item.color.toLowerCase());
+            });
+          }
+          const rowStack = wrap.querySelector(`[data-sk-row-stack="${seg.id}"]`);
+          if (rowStack) rowStack.outerHTML = renderSkRowMiniStack(seg);
+          updateSkillModalMiniBar(activeSkill);
+        };
+      });
+
+      wrap.querySelectorAll('[data-sk-stack-preset]').forEach((btn) => {
+        btn.onclick = () => {
+          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.skStackPreset);
+          const idx = Number(btn.dataset.skStackIdx);
+          if (!seg || !seg.stack || !seg.stack[idx]) return;
+          seg.stack[idx].color = btn.dataset.val || '#ffffff';
+          renderSkillModalBody(true);
+        };
+      });
+
+      wrap.querySelectorAll('[data-sk-stack-move]').forEach((btn) => {
+        btn.onclick = () => {
+          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.skStackMove);
+          const idx = Number(btn.dataset.skStackIdx);
+          const t = idx + Number(btn.dataset.dir);
+          if (!seg || !seg.stack || idx < 0 || t < 0 || t >= seg.stack.length) return;
+          [seg.stack[idx], seg.stack[t]] = [seg.stack[t], seg.stack[idx]];
+          renderSkillModalBody(true);
+        };
+      });
+
+      wrap.querySelectorAll('[data-sk-stack-del]').forEach((btn) => {
+        btn.onclick = () => {
+          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.skStackDel);
+          const idx = Number(btn.dataset.skStackIdx);
+          if (!seg || !seg.stack) return;
+          seg.stack.splice(idx, 1);
+          renderSkillModalBody(true);
         };
       });
 
@@ -3593,6 +4315,8 @@
       showToast('已插入个人能力评价组件（右键可编辑或转源码）');
     }
     hideStudioSkillTooltip(true);
+    skPickerSegId = null;
+    renderSkillAssetPicker();
     document.getElementById('modal-skill').classList.add('hidden');
   };
 
