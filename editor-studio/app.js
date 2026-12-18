@@ -4655,7 +4655,7 @@
         const isLinked = (sk.subLinks || []).some((sl) => (sl.fromNodeId === node.id && sl.fromItemId === it.id) || (sl.toNodeId === node.id && sl.toItemId === it.id));
         return `
           <div class="skn-sub-row ${isLinked ? 'is-sub-linked' : ''}" data-skn-subrow="${escAttr(it.id)}">
-            <span class="skn-sub-dot">·</span>
+            <span class="skn-sub-drag" data-skn-subdrag="${escAttr(it.id)}" title="按住上下拖动调整顺序"><span class="skn-sub-grip">⠿</span><span class="skn-sub-dot">·</span></span>
             <textarea class="skn-sub-in" rows="1" data-skn-subedit="${escAttr(it.id)}" placeholder="输入说明（支持自动换行、回车换行，Ctrl+Enter 新增一条）...">${escHtml(it.text)}</textarea>
             ${parentLinked ? `<button type="button" class="skn-sub-act" data-skn-submove="${escAttr(it.id)}" title="${node.locked ? '迁入已完成节点' : '回退到未完成节点'}">${node.locked ? '◀' : '▶'}</button>` : ''}
             <button type="button" class="skn-sub-act del" data-skn-subdel="${escAttr(it.id)}" title="删除">✕</button>
@@ -4707,7 +4707,7 @@
 
       el.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || sknSpaceDown) return;
-        if (e.target.closest('.skn-sock, .skn-sub-sock, .skn-scrub, input, textarea, button')) {
+        if (e.target.closest('.skn-sock, .skn-sub-sock, .skn-sub-drag, .skn-scrub, input, textarea, button')) {
           if (!sknSelectedNodes.has(node.id)) {
             sknSelectedFrames.clear();
             sknSelectedNodes = new Set([node.id]);
@@ -4810,6 +4810,104 @@
       };
       const tagInp = el.querySelector(`[data-skn-tag="${node.id}"]`);
       if (tagInp) tagInp.oninput = (e) => { node.tag = e.target.value; markSkillDirty(); };
+
+      el.querySelectorAll('[data-skn-subdrag]').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || sknSpaceDown) return;
+          e.stopPropagation();
+          e.preventDefault();
+          const listEl = el.querySelector('.skn-sub-list');
+          const rows = Array.from(listEl ? listEl.querySelectorAll('.skn-sub-row') : []);
+          const dragIdx = rows.findIndex((r) => r.dataset.sknSubrow === handle.dataset.sknSubdrag);
+          if (dragIdx < 0 || rows.length <= 1) return;
+
+          const dragRow = rows[dragIdx];
+          const rects = rows.map((r) => r.getBoundingClientRect());
+          const origMids = rects.map((rc) => rc.top + rc.height / 2);
+          const firstTop = rects[0].top;
+          const lastBottom = rects[rects.length - 1].bottom;
+          const dragRect = rects[dragIdx];
+          const slotShiftWorld = dragRow.offsetHeight + 3;
+          const startClientY = e.clientY;
+          let targetIdx = dragIdx;
+          let wireRaf = null;
+          const hasSubLinks = (sk.subLinks || []).some((sl) => sl.fromNodeId === node.id || sl.toNodeId === node.id);
+
+          listEl.classList.add('is-reordering');
+          dragRow.classList.add('is-sub-dragging');
+
+          const pumpWires = () => {
+            if (!hasSubLinks) return;
+            sknDrawAllWires();
+            wireRaf = requestAnimationFrame(pumpWires);
+          };
+          if (hasSubLinks) wireRaf = requestAnimationFrame(pumpWires);
+
+          const onMove = (ev) => {
+            const rawDyScreen = ev.clientY - startClientY;
+            const minDyScreen = (firstTop - dragRect.top) - 14 * sk.zoom;
+            const maxDyScreen = (lastBottom - dragRect.bottom) + 14 * sk.zoom;
+            const clampedScreen = Math.max(minDyScreen, Math.min(maxDyScreen, rawDyScreen));
+            const dyWorld = clampedScreen / sk.zoom;
+            dragRow.style.transform = `translateY(${dyWorld.toFixed(1)}px) scale(1.02)`;
+
+            let nextIdx = dragIdx;
+            if (ev.clientY > startClientY) {
+              for (let i = dragIdx + 1; i < rows.length; i++) {
+                if (ev.clientY >= origMids[i]) nextIdx = i;
+              }
+            } else if (ev.clientY < startClientY) {
+              for (let i = dragIdx - 1; i >= 0; i--) {
+                if (ev.clientY <= origMids[i]) nextIdx = i;
+              }
+            }
+
+            if (nextIdx !== targetIdx) {
+              targetIdx = nextIdx;
+              sknSfx.tick();
+              rows.forEach((r, i) => {
+                if (i === dragIdx) return;
+                if (dragIdx < targetIdx && i > dragIdx && i <= targetIdx) {
+                  r.style.transform = `translateY(${(-slotShiftWorld).toFixed(1)}px)`;
+                } else if (dragIdx > targetIdx && i >= targetIdx && i < dragIdx) {
+                  r.style.transform = `translateY(${slotShiftWorld.toFixed(1)}px)`;
+                } else {
+                  r.style.transform = '';
+                }
+              });
+            }
+          };
+
+          const finish = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', finish);
+            window.removeEventListener('pointercancel', finish);
+            if (wireRaf) { cancelAnimationFrame(wireRaf); wireRaf = null; }
+            listEl.classList.remove('is-reordering');
+            dragRow.classList.remove('is-sub-dragging');
+            rows.forEach((r) => { r.style.transform = ''; });
+
+            if (targetIdx !== dragIdx) {
+              const [moved] = node.items.splice(dragIdx, 1);
+              node.items.splice(targetIdx, 0, moved);
+              sknSyncSegDescFromItems(node);
+              markSkillDirty();
+              sknSfx.link();
+              sknRenderWorld();
+              const nDesc = document.getElementById('skn-n-desc');
+              if (nDesc && document.activeElement !== nDesc && sknSelectedNodes.has(node.id)) {
+                nDesc.value = node.desc || '';
+              }
+            } else if (hasSubLinks) {
+              sknDrawAllWires();
+            }
+          };
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', finish);
+          window.addEventListener('pointercancel', finish);
+        });
+      });
 
       el.querySelectorAll('[data-skn-subedit]').forEach((inp) => {
         inp.oninput = () => {

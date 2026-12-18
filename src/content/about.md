@@ -68,13 +68,13 @@ subtitle: |
     · 掌握自动权重、手动权重、镜像权重和顶点组清理。
     stack: ./_Images_About/blender.svg(Blender|#fb923c)
   +3.5% | 资产管理 [id:g9]
-    · 经过许久的沉淀，已经能做到Blender->Unity->Blender导出导入无缝无损失传递fbx（自信
+    · 经过许久的沉淀，已经能做到Blender→Unity→Blender导出导入无缝无损失传递fbx（自信
     · 稍微了解Asset复用、关联、追加的知识。
     stack: ./_Images_About/blender.svg(Blender|#fb923c), ./_Images_About/maya.svg(Maya|#38bdf8), ./_Images_About/unity.svg(Unity)
   ~8% | 未达成/进阶目标 | 建模 [->g1]
-    · 更复杂的角色拓补。
     · 更准确的造型。
     · 更复杂的工业曲面布线。
+    · 更复杂的角色拓补。
     stack: ./_Images_About/blender.svg(Blender|#fb923c)
   ~9% | 未达成/进阶目标 | 雕刻 [->g2]
     · 更熟练的自然破损边缘。
