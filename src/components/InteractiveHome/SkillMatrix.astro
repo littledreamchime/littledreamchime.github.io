@@ -308,6 +308,43 @@ function serializeInitialProps(
 		}
 	}
 
+	@keyframes sm-linked-pulse {
+		0%,
+		100% {
+			outline-color: rgba(255, 255, 255, 0.96);
+			box-shadow:
+				0 0 16px rgba(var(--seg-rgb), 0.95),
+				0 0 32px rgba(var(--seg-rgb), 0.52),
+				inset 0 0 10px rgba(255, 255, 255, 0.32);
+		}
+		50% {
+			outline-color: rgba(var(--seg-rgb), 0.98);
+			box-shadow:
+				0 0 22px rgba(255, 255, 255, 0.72),
+				0 0 40px rgba(var(--seg-rgb), 0.85),
+				inset 0 0 14px rgba(255, 255, 255, 0.5);
+		}
+	}
+
+	@keyframes sm-bridge-flow {
+		0% {
+			background-position: 0% 50%;
+		}
+		100% {
+			background-position: 200% 50%;
+		}
+	}
+
+	@keyframes sm-caret-bounce {
+		0%,
+		100% {
+			transform: translate(-50%, 0);
+		}
+		50% {
+			transform: translate(-50%, -2px);
+		}
+	}
+
 	@keyframes sm-tip-pulse {
 		0%,
 		100% {
@@ -475,22 +512,51 @@ function serializeInitialProps(
 	}
 
 	.sm-track.has-hover .sm-seg {
-		opacity: 0.28;
+		opacity: 0.14;
+		filter: saturate(0.25) brightness(0.5);
 	}
 
-	.sm-track.has-hover .sm-seg.is-linked {
-		opacity: 0.84;
-		border-color: rgba(var(--seg-rgb), 0.85);
-		box-shadow: 0 0 10px rgba(var(--seg-rgb), 0.45);
-		z-index: 4;
+	.sm-track.has-hover .sm-seg--earned.is-linked {
+		opacity: 1;
+		transform: scaleY(1.32);
+		filter: brightness(1.28) saturate(1.24);
+		border-color: rgba(255, 255, 255, 0.96);
+		outline: 2px solid rgba(255, 255, 255, 0.94);
+		outline-offset: 2px;
+		z-index: 5;
+		animation:
+			sm-energy-flow 1.8s ease-in-out infinite,
+			sm-linked-pulse 1.15s ease-in-out infinite;
+	}
+
+	.sm-track.has-hover .sm-seg--earned.is-linked::after {
+		animation-duration: 1.3s;
+		animation-delay: 0s;
+	}
+
+	.sm-track.has-hover .sm-seg--locked.is-linked {
+		opacity: 1;
+		transform: scaleY(1.3);
+		filter: saturate(1.42) brightness(1.56);
+		border-style: dashed;
+		border-color: rgba(255, 255, 255, 0.96);
+		outline: 2px dashed rgba(255, 255, 255, 0.94);
+		outline-offset: 2px;
+		z-index: 5;
+		animation: sm-linked-pulse 1.15s ease-in-out infinite;
+	}
+
+	.sm-track.has-hover .sm-seg--locked.is-linked::after {
+		animation-duration: 1.3s;
+		animation-delay: 0s;
 	}
 
 	.sm-track.has-hover .sm-seg--earned.is-hovered {
 		opacity: 1;
 		transform: scaleY(1.34);
-		filter: brightness(1.22) saturate(1.18);
+		filter: brightness(1.24) saturate(1.2);
 		z-index: 6;
-		border-color: rgba(255, 255, 255, 0.9);
+		border-color: rgba(255, 255, 255, 0.95);
 		animation: sm-energy-flow 1.8s ease-in-out infinite;
 		box-shadow:
 			0 0 18px rgba(var(--seg-rgb), 0.95),
@@ -505,14 +571,87 @@ function serializeInitialProps(
 
 	.sm-track.has-hover .sm-seg--locked.is-hovered {
 		opacity: 1;
-		transform: scaleY(1.28);
-		filter: saturate(0.95) brightness(1.12);
+		transform: scaleY(1.3);
+		filter: saturate(1.15) brightness(1.28);
 		z-index: 6;
 		border-style: dashed;
-		border-color: rgba(var(--seg-rgb), 0.9);
+		border-color: rgba(255, 255, 255, 0.92);
 		box-shadow:
-			0 0 14px rgba(var(--seg-rgb), 0.45),
-			inset 0 0 10px rgba(var(--seg-rgb), 0.24);
+			0 0 16px rgba(var(--seg-rgb), 0.72),
+			0 0 28px rgba(var(--seg-rgb), 0.36),
+			inset 0 0 12px rgba(var(--seg-rgb), 0.34);
+	}
+
+	.sm-link-bridge {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: calc(100% + 2px);
+		height: 10px;
+		pointer-events: none;
+		z-index: 8;
+	}
+
+	.sm-link-bridge__rail {
+		position: absolute;
+		top: 7px;
+		height: 2px;
+		border-radius: 999px;
+		background: linear-gradient(
+			90deg,
+			rgba(var(--bridge-rgb), 0.75) 0%,
+			rgba(255, 255, 255, 0.96) 25%,
+			rgba(var(--bridge-rgb), 0.95) 50%,
+			rgba(255, 255, 255, 0.96) 75%,
+			rgba(var(--bridge-rgb), 0.75) 100%
+		);
+		background-size: 200% 100%;
+		box-shadow:
+			0 0 8px rgba(var(--bridge-rgb), 0.95),
+			0 0 16px rgba(var(--bridge-rgb), 0.58);
+		animation: sm-bridge-flow 1.4s linear infinite;
+	}
+
+	.sm-link-bridge__tick {
+		position: absolute;
+		top: 0;
+		width: 2px;
+		height: 8px;
+		transform: translateX(-50%);
+		border-radius: 999px;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(var(--bridge-rgb), 0.95));
+		box-shadow: 0 0 7px rgba(var(--bridge-rgb), 0.95);
+	}
+
+	.sm-link-bridge__tick.is-target {
+		top: 4px;
+		height: 4px;
+	}
+
+	.sm-link-bridge__dot {
+		position: absolute;
+		top: 8px;
+		width: 5px;
+		height: 5px;
+		transform: translate(-50%, -50%);
+		border-radius: 999px;
+		background: #ffffff;
+		box-shadow:
+			0 0 6px #ffffff,
+			0 0 12px rgba(var(--bridge-rgb), 1);
+	}
+
+	.sm-link-bridge__caret {
+		position: absolute;
+		top: 0;
+		width: 0;
+		height: 0;
+		transform: translateX(-50%);
+		border-left: 4.5px solid transparent;
+		border-right: 4.5px solid transparent;
+		border-bottom: 5.5px solid #ffffff;
+		filter: drop-shadow(0 0 4px rgba(var(--bridge-rgb), 1)) drop-shadow(0 0 8px #ffffff);
+		animation: sm-caret-bounce 1.15s ease-in-out infinite;
 	}
 
 	.sm-tooltip {
@@ -695,7 +834,9 @@ function serializeInitialProps(
 	@media (prefers-reduced-motion: reduce) {
 		.sm-seg,
 		.sm-seg::after,
-		.sm-seg-tip-glow {
+		.sm-seg-tip-glow,
+		.sm-link-bridge__rail,
+		.sm-link-bridge__caret {
 			animation: none;
 		}
 	}
@@ -1207,41 +1348,93 @@ function serializeInitialProps(
 		let hoveredTrack: HTMLElement | null = null;
 		let cardIdx = 0;
 
+		const clearTrackHighlight = (track: HTMLElement | null) => {
+			if (!track) return;
+			track.classList.remove('has-hover');
+			track
+				.querySelectorAll('.sm-seg')
+				.forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+			track.querySelectorAll('.sm-link-bridge').forEach((b) => b.remove());
+		};
+
+		const renderTrackLinkBridge = (
+			track: HTMLElement,
+			hoveredSeg: HTMLElement,
+			linkedSegs: HTMLElement[],
+		) => {
+			track.querySelectorAll('.sm-link-bridge').forEach((b) => b.remove());
+			if (!linkedSegs.length) return;
+			const trackRect = track.getBoundingClientRect();
+			if (trackRect.width <= 0) return;
+
+			const centerPct = (el: HTMLElement) => {
+				const r = el.getBoundingClientRect();
+				const pct = ((r.left - trackRect.left + r.width / 2) / trackRect.width) * 100;
+				return Math.max(0.8, Math.min(99.2, pct));
+			};
+
+			const hx = centerPct(hoveredSeg);
+			const lxs = linkedSegs.map(centerPct);
+			const minX = Math.min(hx, ...lxs);
+			const maxX = Math.max(hx, ...lxs);
+			const rgb = hexToRgb(hoveredSeg.dataset.skillColor || '#8b5cf6');
+
+			const bridge = document.createElement('div');
+			bridge.className = 'sm-link-bridge';
+			bridge.setAttribute('aria-hidden', 'true');
+			bridge.style.setProperty('--bridge-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+			bridge.innerHTML = `
+				<span class="sm-link-bridge__rail" style="left:${minX.toFixed(3)}%;width:${Math.max(0.6, maxX - minX).toFixed(3)}%;"></span>
+				<span class="sm-link-bridge__tick" style="left:${hx.toFixed(3)}%;"></span>
+				<span class="sm-link-bridge__dot" style="left:${hx.toFixed(3)}%;"></span>
+				${lxs
+					.map(
+						(lx) => `
+					<span class="sm-link-bridge__caret" style="left:${lx.toFixed(3)}%;"></span>
+					<span class="sm-link-bridge__tick is-target" style="left:${lx.toFixed(3)}%;"></span>
+					<span class="sm-link-bridge__dot is-target" style="left:${lx.toFixed(3)}%;"></span>
+				`,
+					)
+					.join('')}
+			`;
+			stampScope(host, bridge);
+			track.appendChild(bridge);
+		};
+
 		const hideTooltip = (force = false) => {
 			if (pinnedKey && !force) return;
 			if (force) pinnedKey = null;
 			tooltip.classList.remove('is-visible', 'is-pinned', 'is-locked-tip');
 			if (hoveredTrack) {
-				hoveredTrack.classList.remove('has-hover');
-				hoveredTrack
-					.querySelectorAll('.sm-seg')
-					.forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+				clearTrackHighlight(hoveredTrack);
 				hoveredTrack = null;
 			}
 		};
 
 		const highlightTrack = (track: HTMLElement, seg: HTMLElement) => {
 			if (hoveredTrack && hoveredTrack !== track) {
-				hoveredTrack.classList.remove('has-hover');
-				hoveredTrack
-					.querySelectorAll('.sm-seg')
-					.forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+				clearTrackHighlight(hoveredTrack);
 			}
 			hoveredTrack = track;
 			track.classList.add('has-hover');
 
 			const hoveredId = seg.dataset.segId || '';
 			const hoveredBindTo = seg.dataset.bindTo || '';
+			const linkedSegs: HTMLElement[] = [];
 
 			track.querySelectorAll<HTMLElement>('.sm-seg').forEach((s) => {
 				const isSelf = s === seg;
-				const isLinked =
+				const isLinked = Boolean(
 					!isSelf &&
-					((hoveredBindTo && s.dataset.segId === hoveredBindTo) ||
-						(hoveredId && s.dataset.bindTo === hoveredId));
+						((hoveredBindTo && s.dataset.segId === hoveredBindTo) ||
+							(hoveredId && s.dataset.bindTo === hoveredId)),
+				);
 				s.classList.toggle('is-hovered', isSelf);
-				s.classList.toggle('is-linked', Boolean(isLinked));
+				s.classList.toggle('is-linked', isLinked);
+				if (isLinked) linkedSegs.push(s);
 			});
+
+			renderTrackLinkBridge(track, seg, linkedSegs);
 		};
 
 		const showTooltip = (seg: HTMLElement, pinned: boolean) => {

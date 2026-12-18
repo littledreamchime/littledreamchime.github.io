@@ -113,14 +113,12 @@ subtitle: |
   +10% | 对特效的节奏略知一二
   +5% | 计算机图形学知识、3D效果制作经验
 - 代码 | #38bdf8 | 略知一二
-  +20% | 编程和架构基础 [id:g1]
+  +15% | 编程和架构基础 [id:g1]
     · 「软件设计师」职称（数据结构、设计模式、数据库、算法等知识）
-    · 实际项目开发经验
     stack: ./_Images_About/csharp.svg(C#|#a78bfa), ./_Images_About/python.svg(Python|#38bdf8), ./_Images_About/java.svg(Java|#fb923c)
-  +15% | 游戏逻辑和引擎实战 [id:g2]
+  +12.5% | 游戏逻辑和引擎实战 [id:g2]
     · 能理清大部分3D游戏机制和效果实现思路。
     · 熟悉Unity的生命周期、输入、操作等等。
-    · 有一些项目经验。
     stack: ./_Images_About/csharp.svg(C#|#a78bfa), ./_Images_About/unity.svg(Unity)
   +3% | 工具链和效率自动化 [id:g3]
     · 会写Unity6 UITookit编辑器扩展。
@@ -130,11 +128,17 @@ subtitle: |
     · 熟练使用Git。
     · 稍微会分析解决一点Draw Call、CPU瓶颈、GPU瓶颈、内存瓶颈。
     stack: ./_Images_About/git.svg(Git|#fbbf24), ./_Images_About/github.svg(GitHub)
-  ~10% | 未达成/进阶目标 | 编程和架构基础 [->g1]
-    · 更良好的架构设计。
-    · 更好的解耦通信知识。
+  +11% | 游戏UI系统和动效
+    stack: ./_Images_About/csharp.svg(C#)
+  +0% | 前端开发与交互实践
+  ~15% | 未达成/进阶目标 | 编程和架构基础 [->g1]
+    · 学会精妙的架构设计。
+    · 更好的解耦通信经验。
     stack: ./_Images_About/csharp.svg(C#|#a78bfa), ./_Images_About/python.svg(Python|#38bdf8), ./_Images_About/java.svg(Java|#fb923c)
-  ~10% | 未达成/进阶目标 | 游戏逻辑和引擎实战 [->g2]
+  ~12.5% | 未达成/进阶目标 | 游戏逻辑和引擎实战 [->g2]
+    · 更多玩法实践。更好的交互手感、多模块联动实践。
+    · 能做出稳定性高、兼容性高的程序。
+    stack: ./_Images_About/csharp.svg(C#|#a78bfa), ./_Images_About/unity.svg(Unity)
   ~2% | 未达成/进阶目标 | 工具链和效率自动化 [->g3]
     · 更好的编辑器工具管理、集成。
     stack: ./_Images_About/csharp.svg(C#|#a78bfa), ./_Images_About/unity.svg(Unity)
@@ -148,7 +152,7 @@ subtitle: |
   +2% | 一丁点人体结构知识
   +5% | PS、板绘等工具的基础操作
   +3% | Spine制作基本2D动画的项目经验
-- 剪辑 | #34d399 | 初见端倪
+- 剪辑合成 | #34d399 | 初见端倪
   +10% | Pr、剪映、B剪、Ae的基础操作
   +5% | 短视频剪辑工作经验
   +7.5% | 自己瞎剪着玩的经验

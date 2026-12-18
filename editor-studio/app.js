@@ -1239,24 +1239,68 @@
   let studioHoveredTrack = null;
   const studioSkillTooltipEl = document.getElementById('sm-studio-tooltip');
 
+  function clearStudioTrackHighlight(track) {
+    if (!track) return;
+    track.classList.remove('has-hover');
+    track.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+    track.querySelectorAll('.sm-studio-link-bridge').forEach((b) => b.remove());
+  }
+
+  function renderStudioTrackLinkBridge(track, hoveredSeg, linkedSegs) {
+    track.querySelectorAll('.sm-studio-link-bridge').forEach((b) => b.remove());
+    if (!linkedSegs.length) return;
+    const trackRect = track.getBoundingClientRect();
+    if (trackRect.width <= 0) return;
+
+    const centerPct = (el) => {
+      const r = el.getBoundingClientRect();
+      const pct = ((r.left - trackRect.left + r.width / 2) / trackRect.width) * 100;
+      return Math.max(0.8, Math.min(99.2, pct));
+    };
+
+    const hx = centerPct(hoveredSeg);
+    const lxs = linkedSegs.map(centerPct);
+    const minX = Math.min(hx, ...lxs);
+    const maxX = Math.max(hx, ...lxs);
+    const rgb = smHexToRgb(hoveredSeg.dataset.skillColor || '#8b5cf6');
+
+    const bridge = document.createElement('div');
+    bridge.className = 'sm-studio-link-bridge';
+    bridge.setAttribute('aria-hidden', 'true');
+    bridge.style.setProperty('--bridge-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+    bridge.innerHTML = `
+      <span class="sm-studio-link-bridge__rail" style="left:${minX.toFixed(3)}%;width:${Math.max(0.6, maxX - minX).toFixed(3)}%;"></span>
+      <span class="sm-studio-link-bridge__tick" style="left:${hx.toFixed(3)}%;"></span>
+      <span class="sm-studio-link-bridge__dot" style="left:${hx.toFixed(3)}%;"></span>
+      ${lxs.map((lx) => `
+        <span class="sm-studio-link-bridge__caret" style="left:${lx.toFixed(3)}%;"></span>
+        <span class="sm-studio-link-bridge__tick is-target" style="left:${lx.toFixed(3)}%;"></span>
+        <span class="sm-studio-link-bridge__dot is-target" style="left:${lx.toFixed(3)}%;"></span>
+      `).join('')}
+    `;
+    track.appendChild(bridge);
+  }
+
   function highlightStudioTrack(track, seg) {
     if (studioHoveredTrack && studioHoveredTrack !== track) {
-      studioHoveredTrack.classList.remove('has-hover');
-      studioHoveredTrack.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+      clearStudioTrackHighlight(studioHoveredTrack);
     }
     studioHoveredTrack = track;
     track.classList.add('has-hover');
     const hoveredId = seg.dataset.segId || '';
     const hoveredBindTo = seg.dataset.bindTo || '';
+    const linkedSegs = [];
     track.querySelectorAll('.sm-studio-seg').forEach((s) => {
       const isSelf = s === seg;
-      const isLinked = !isSelf && (
+      const isLinked = Boolean(!isSelf && (
         (hoveredBindTo && s.dataset.segId === hoveredBindTo) ||
         (hoveredId && s.dataset.bindTo === hoveredId)
-      );
+      ));
       s.classList.toggle('is-hovered', isSelf);
       s.classList.toggle('is-linked', isLinked);
+      if (isLinked) linkedSegs.push(s);
     });
+    renderStudioTrackLinkBridge(track, seg, linkedSegs);
   }
 
   function hideStudioSkillTooltip(force = false) {
@@ -1265,8 +1309,7 @@
     if (force) studioPinnedSegKey = null;
     studioSkillTooltipEl.classList.remove('is-visible', 'is-pinned', 'is-locked-tip');
     if (studioHoveredTrack) {
-      studioHoveredTrack.classList.remove('has-hover');
-      studioHoveredTrack.querySelectorAll('.sm-studio-seg').forEach((s) => s.classList.remove('is-hovered', 'is-linked'));
+      clearStudioTrackHighlight(studioHoveredTrack);
       studioHoveredTrack = null;
     }
   }
@@ -2861,6 +2904,20 @@
       }
       const skillModal = document.getElementById('modal-skill');
       if (skillModal && !skillModal.classList.contains('hidden')) {
+        if (sknGrabState) {
+          sknEndGrab(false);
+          return;
+        }
+        const addMenu = document.getElementById('skn-add-menu');
+        if (addMenu && addMenu.classList.contains('is-open')) {
+          addMenu.classList.remove('is-open');
+          return;
+        }
+        const ae = document.activeElement;
+        if (ae && skillModal.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) {
+          ae.blur();
+          return;
+        }
         requestCloseSkillModal();
         return;
       }
@@ -2999,6 +3056,9 @@
       skillModalTab = btn.dataset.skMtab || 'skills';
       hideStudioSkillTooltip(true);
       renderSkillModalBody(false);
+      if (skillModalTab === 'skills') {
+        requestAnimationFrame(() => sknEnsureLayoutAndFrame());
+      }
     };
   });
 
@@ -3038,19 +3098,22 @@
         if (seg.locked && seg.bindTo && !earnedIds.has(seg.bindTo)) seg.bindTo = '';
       });
     });
+    sknHydrateDraftLayout(skillDraft);
     skillSelectedId = skillDraft.skills?.[0]?.id || null;
     const firstSkill = skillDraft.skills?.find((s) => s.id === skillSelectedId) || null;
     skSelectedSegId = pickDefaultSegId(firstSkill);
-    const firstSeg = firstSkill?.segments.find((s) => s.id === skSelectedSegId) || null;
-    resetConvertDraftForSeg(firstSeg);
+    sknSelectedNodes = new Set(skSelectedSegId ? [skSelectedSegId] : []);
+    sknSelectedFrames = new Set();
+    sknNOpen = false;
+    sknGrabState = null;
+    sknSpaceDown = false;
     skillModalTab = 'skills';
-    skEarnedGroupOpen = true;
-    skLockedGroupOpen = true;
     skPickerSegId = null;
     resetSkillDirty();
     renderSkillAssetPicker();
-    renderSkillModalBody(false);
     document.getElementById('modal-skill').classList.remove('hidden');
+    renderSkillModalBody(false);
+    requestAnimationFrame(() => sknEnsureLayoutAndFrame());
   }
 
   function getArticleSkillAssets(doc) {
@@ -3535,66 +3598,2041 @@
     }
   }
 
-  function renderSkillModalBody(preserveScroll = false) {
-    const wrap = document.getElementById('skill-modal-body');
-    if (!wrap || !skillDraft) return;
-    const prevLeftScroll = preserveScroll ? (wrap.querySelector('[data-sk-scroll="left"]')?.scrollTop || 0) : 0;
-    const prevMidScroll = preserveScroll ? (wrap.querySelector('[data-sk-scroll="mid"]')?.scrollTop || 0) : 0;
-    const prevRightScroll = preserveScroll ? (wrap.querySelector('[data-sk-scroll="right"]')?.scrollTop || 0) : 0;
+  /* =====================================================================
+     Blender-Style Multi-Skill Infinite Node Graph Editor (v3 Integrated)
+  ===================================================================== */
+  const SKN_FRAME_COLORS = [
+    { name: '星云紫', rgb: '139, 92, 246', hex: '#8b5cf6' },
+    { name: '霓虹粉', rgb: '244, 114, 182', hex: '#f472b6' },
+    { name: '天青蓝', rgb: '56, 189, 248', hex: '#38bdf8' },
+    { name: '翡翠绿', rgb: '52, 211, 153', hex: '#34d399' },
+    { name: '琥珀金', rgb: '251, 191, 36', hex: '#fbbf24' },
+  ];
 
-    document.querySelectorAll('[data-sk-mtab]').forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.skMtab === skillModalTab);
+  let sknSelectedNodes = new Set();
+  let sknSelectedFrames = new Set();
+  let sknNOpen = false;
+  let sknSfxOn = true;
+  let sknAudioCtx = null;
+  let sknSpaceDown = false;
+  let sknGrabState = null;
+  let sknMouseClient = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  let sknRenderedWires = [];
+  let sknParticles = [];
+  let sknFxRaf = null;
+
+  function sknPlayTone(f, d = 0.055, t = 'sine', v = 0.04, f2 = null) {
+    if (!sknSfxOn) return;
+    try {
+      if (!sknAudioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) sknAudioCtx = new Ctx();
+      }
+      if (!sknAudioCtx) return;
+      if (sknAudioCtx.state === 'suspended') sknAudioCtx.resume();
+      const now = sknAudioCtx.currentTime;
+      const o = sknAudioCtx.createOscillator();
+      const g = sknAudioCtx.createGain();
+      o.type = t;
+      o.frequency.setValueAtTime(f, now);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + d);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(v, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + d);
+      o.connect(g);
+      g.connect(sknAudioCtx.destination);
+      o.start(now);
+      o.stop(now + d + 0.01);
+    } catch {}
+  }
+  const sknSfx = {
+    tick: () => sknPlayTone(500 + Math.random() * 65, 0.025, 'triangle', 0.022),
+    link: () => sknPlayTone(420, 0.1, 'sine', 0.05, 760),
+    cut: () => sknPlayTone(650, 0.085, 'sawtooth', 0.03, 210),
+    err: () => sknPlayTone(210, 0.11, 'sawtooth', 0.036, 150),
+    sync: (v = 0) => sknPlayTone(360 + v * 6, 0.045, 'sine', 0.036, 440 + v * 6),
+  };
+
+  function sknSpark(clientX, clientY, color = '#34d399', count = 12) {
+    const cvs = document.getElementById('skn-fx-canvas');
+    if (!cvs) return;
+    const r = cvs.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const s = 1.4 + Math.random() * 3.4;
+      sknParticles.push({
+        x, y,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        r: 1.7 + Math.random() * 2, a: 1, d: 0.035,
+        c: i % 3 === 0 ? '#ffffff' : color,
+      });
+    }
+    if (!sknFxRaf) {
+      const tick = () => {
+        const c = document.getElementById('skn-fx-canvas');
+        if (!c || !sknParticles.length) {
+          if (c) { const ctx0 = c.getContext('2d'); ctx0 && ctx0.clearRect(0, 0, c.width, c.height); }
+          sknFxRaf = null;
+          return;
+        }
+        const rect = c.getBoundingClientRect();
+        if (c.width !== Math.round(rect.width) || c.height !== Math.round(rect.height)) {
+          c.width = Math.max(1, Math.round(rect.width));
+          c.height = Math.max(1, Math.round(rect.height));
+        }
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        for (let i = sknParticles.length - 1; i >= 0; i--) {
+          const p = sknParticles[i];
+          p.x += p.vx; p.y += p.vy; p.a -= p.d;
+          if (p.a <= 0) { sknParticles.splice(i, 1); continue; }
+          ctx.save();
+          ctx.globalAlpha = p.a;
+          ctx.fillStyle = p.c;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = p.c;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        sknFxRaf = requestAnimationFrame(tick);
+      };
+      sknFxRaf = requestAnimationFrame(tick);
+    }
+  }
+
+  function sknGetStorageKey() {
+    const doc = getDoc();
+    return `dreamchime_skn_layout_v2:${doc ? doc.id : 'default'}`;
+  }
+
+  function sknSegSig(seg, idx) {
+    return `${seg.locked ? 'L' : 'E'}:${(seg.title || '').trim()}:${idx}`;
+  }
+
+  function sknDescToItems(desc, prevItems = []) {
+    const rawLines = String(desc || '').replace(/\r\n/g, '\n').split('\n');
+    const items = [];
+    for (const raw of rawLines) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      if (/^[·•]\s*/.test(trimmed)) {
+        const idx = items.length;
+        items.push({ id: prevItems[idx]?.id || smUid('si'), text: trimmed.replace(/^[·•]\s*/, '').trim() });
+      } else if (/^\s{2,}/.test(raw) && items.length > 0) {
+        items[items.length - 1].text += `\n${trimmed}`;
+      } else {
+        const idx = items.length;
+        items.push({ id: prevItems[idx]?.id || smUid('si'), text: trimmed });
+      }
+    }
+    return items;
+  }
+
+  function sknSyncSegDescFromItems(seg) {
+    if (!seg || !Array.isArray(seg.items)) return;
+    const outLines = [];
+    seg.items.forEach((item) => {
+      const subLines = String(item.text || '').replace(/\r\n/g, '\n').split('\n');
+      const cleaned = [];
+      subLines.forEach((l) => {
+        const t = l.trim();
+        if (t !== '') cleaned.push(t);
+      });
+      if (!cleaned.length) return;
+      outLines.push(`· ${cleaned[0]}`);
+      for (let i = 1; i < cleaned.length; i++) {
+        outLines.push(`  ${cleaned[i]}`);
+      }
+    });
+    seg.desc = outLines.join('\n');
+  }
+
+  function sknAutoSizeTextarea(ta) {
+    if (!ta) return;
+    ta.style.height = '0px';
+    ta.style.height = `${Math.max(18, ta.scrollHeight)}px`;
+  }
+
+  function sknAutoSizeAllTextareas() {
+    const worldEl = document.getElementById('skn-world');
+    if (!worldEl) return;
+    worldEl.querySelectorAll('textarea.skn-sub-in').forEach(sknAutoSizeTextarea);
+  }
+
+  function sknHydrateDraftLayout(draft) {
+    if (!draft || !Array.isArray(draft.skills)) return;
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(sknGetStorageKey()) || 'null');
+    } catch { saved = null; }
+
+    draft.skills.forEach((sk, skIdx) => {
+      const savedSk = saved?.skills?.[sk.name] || saved?.skillsByIdx?.[skIdx] || null;
+      sk.panX = Number.isFinite(savedSk?.panX) ? savedSk.panX : 96;
+      sk.panY = Number.isFinite(savedSk?.panY) ? savedSk.panY : 124;
+      sk.zoom = Number.isFinite(savedSk?.zoom) ? savedSk.zoom : 0.94;
+      sk.frames = Array.isArray(savedSk?.frames)
+        ? savedSk.frames.map((f) => ({
+          id: f.id || smUid('fr'),
+          title: f.title || '分组框',
+          rgb: f.rgb || '139, 92, 246',
+          x: Number(f.x) || 0,
+          y: Number(f.y) || 0,
+          w: Number(f.w) || 260,
+          h: Number(f.h) || 128,
+        }))
+        : [];
+      const frameIds = new Set(sk.frames.map((f) => f.id));
+
+      const earned = sk.segments.filter((s) => !s.locked);
+      const locked = sk.segments.filter((s) => s.locked);
+      const earnedYMap = new Map();
+      const lockedPerEarned = new Map();
+      let unboundRow = 0;
+
+      earned.forEach((seg, eIdx) => {
+        const y = 24 + eIdx * 320;
+        earnedYMap.set(seg.id, y);
+        seg._autoX = 40;
+        seg._autoY = y;
+      });
+      locked.forEach((seg) => {
+        if (seg.bindTo && earnedYMap.has(seg.bindTo)) {
+          const cnt = lockedPerEarned.get(seg.bindTo) || 0;
+          lockedPerEarned.set(seg.bindTo, cnt + 1);
+          seg._autoX = 592;
+          seg._autoY = earnedYMap.get(seg.bindTo) + cnt * 280;
+        } else {
+          seg._autoX = 592;
+          seg._autoY = 24 + (earned.length + unboundRow++) * 300;
+        }
+      });
+
+      const oldToNewSegId = new Map();
+      const oldToNewItemId = new Map();
+      let matchedSavedCount = 0;
+
+      sk.segments.forEach((seg, idx) => {
+        if (!Array.isArray(seg.items)) seg.items = sknDescToItems(seg.desc);
+        const sig = sknSegSig(seg, idx);
+        const sMeta = savedSk?.nodes?.[sig] || null;
+        if (sMeta) {
+          matchedSavedCount++;
+          seg.x = Number.isFinite(sMeta.x) ? sMeta.x : seg._autoX;
+          seg.y = Number.isFinite(sMeta.y) ? sMeta.y : seg._autoY;
+          seg.folded = Boolean(sMeta.folded);
+          seg.frameId = sMeta.frameId && frameIds.has(sMeta.frameId) ? sMeta.frameId : null;
+          if (sMeta.oldId) oldToNewSegId.set(sMeta.oldId, seg.id);
+          if (Array.isArray(sMeta.itemOldIds)) {
+            sMeta.itemOldIds.forEach((oid, ii) => {
+              if (oid && seg.items[ii]) oldToNewItemId.set(`${sMeta.oldId}:${oid}`, seg.items[ii].id);
+            });
+          }
+        } else {
+          seg.x = seg._autoX;
+          seg.y = seg._autoY;
+          seg.folded = false;
+          seg.frameId = null;
+        }
+        delete seg._autoX;
+        delete seg._autoY;
+      });
+      sk._needsAutoLayout = matchedSavedCount === 0 && sk.segments.length > 0;
+
+      sk.subLinks = [];
+      if (Array.isArray(savedSk?.subLinks)) {
+        savedSk.subLinks.forEach((sl) => {
+          const fn = oldToNewSegId.get(sl.fromNodeId);
+          const tn = oldToNewSegId.get(sl.toNodeId);
+          const fi = oldToNewItemId.get(`${sl.fromNodeId}:${sl.fromItemId}`);
+          const ti = oldToNewItemId.get(`${sl.toNodeId}:${sl.toItemId}`);
+          if (fn && tn && fi && ti) {
+            sk.subLinks.push({ id: smUid('sl'), fromNodeId: fn, fromItemId: fi, toNodeId: tn, toItemId: ti });
+          }
+        });
+      }
+      sknPruneOrphanSubLinks(sk);
+    });
+  }
+
+  function sknSaveDraftLayout(draft) {
+    if (!draft || !Array.isArray(draft.skills)) return;
+    try {
+      const payload = { skills: {}, skillsByIdx: {} };
+      draft.skills.forEach((sk, skIdx) => {
+        const nodes = {};
+        (sk.segments || []).forEach((seg, idx) => {
+          nodes[sknSegSig(seg, idx)] = {
+            oldId: seg.id,
+            x: Math.round(Number(seg.x) || 0),
+            y: Math.round(Number(seg.y) || 0),
+            folded: Boolean(seg.folded),
+            frameId: seg.frameId || null,
+            itemOldIds: (seg.items || []).map((i) => i.id),
+          };
+        });
+        const entry = {
+          panX: sk.panX,
+          panY: sk.panY,
+          zoom: sk.zoom,
+          frames: (sk.frames || []).map((f) => ({ id: f.id, title: f.title, rgb: f.rgb, x: f.x, y: f.y, w: f.w, h: f.h })),
+          nodes,
+          subLinks: sk.subLinks || [],
+        };
+        payload.skills[sk.name] = entry;
+        payload.skillsByIdx[skIdx] = entry;
+      });
+      localStorage.setItem(sknGetStorageKey(), JSON.stringify(payload));
+    } catch {}
+  }
+
+  function sknGetActiveSkill() {
+    if (!skillDraft || !Array.isArray(skillDraft.skills) || !skillDraft.skills.length) return null;
+    let sk = skillDraft.skills.find((s) => s.id === skillSelectedId);
+    if (!sk) { sk = skillDraft.skills[0]; skillSelectedId = sk.id; }
+    return sk;
+  }
+
+  function sknIsCanvasActive() {
+    const modal = document.getElementById('modal-skill');
+    const confirmModal = document.getElementById('modal-confirm');
+    return Boolean(
+      modal && !modal.classList.contains('hidden') &&
+      skillModalTab === 'skills' &&
+      !skPickerSegId &&
+      (!confirmModal || confirmModal.classList.contains('hidden')) &&
+      document.getElementById('skn-viewport')
+    );
+  }
+
+  function sknIsTyping() {
+    const el = document.activeElement;
+    return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
+  }
+
+  function sknAreParentLinked(a, b) {
+    if (!a || !b || a.locked === b.locked) return false;
+    const e = a.locked ? b : a;
+    const l = a.locked ? a : b;
+    return l.bindTo === e.id;
+  }
+
+  function sknHasAnyParentLink(sk, node) {
+    if (!sk || !node) return false;
+    if (node.locked) return Boolean(node.bindTo && sk.segments.some((n) => n.id === node.bindTo && !n.locked));
+    return sk.segments.some((n) => n.locked && n.bindTo === node.id);
+  }
+
+  function sknPruneOrphanSubLinks(sk) {
+    if (!sk) return;
+    if (!Array.isArray(sk.subLinks)) sk.subLinks = [];
+    sk.subLinks = sk.subLinks.filter((sl) => {
+      const a = sk.segments.find((n) => n.id === sl.fromNodeId);
+      const b = sk.segments.find((n) => n.id === sl.toNodeId);
+      if (!a || !b || !sknAreParentLinked(a, b)) return false;
+      return (a.items || []).some((i) => i.id === sl.fromItemId) && (b.items || []).some((i) => i.id === sl.toItemId);
+    });
+  }
+
+  function sknScreenToWorld(cx, cy) {
+    const sk = sknGetActiveSkill();
+    const vp = document.getElementById('skn-viewport');
+    if (!sk || !vp) return { x: 0, y: 0 };
+    const r = vp.getBoundingClientRect();
+    return { x: (cx - r.left - sk.panX) / sk.zoom, y: (cy - r.top - sk.panY) / sk.zoom };
+  }
+
+  function sknApplyTransform() {
+    const sk = sknGetActiveSkill();
+    const worldEl = document.getElementById('skn-world');
+    const gridEl = document.getElementById('skn-grid-bg');
+    if (!sk || !worldEl) return;
+    worldEl.style.transform = `translate(${sk.panX}px, ${sk.panY}px) scale(${sk.zoom})`;
+    if (gridEl) {
+      const minor = 28 * sk.zoom;
+      const major = 112 * sk.zoom;
+      gridEl.style.backgroundSize = `100% 100%, 100% 100%, ${minor}px ${minor}px, ${minor}px ${minor}px, ${major}px ${major}px, ${major}px ${major}px`;
+      gridEl.style.backgroundPosition = `0 0, 0 0, ${sk.panX}px ${sk.panY}px, ${sk.panX}px ${sk.panY}px, ${sk.panX}px ${sk.panY}px, ${sk.panX}px ${sk.panY}px`;
+    }
+    const zEl = document.getElementById('skn-zoom-txt');
+    if (zEl) zEl.textContent = `${Math.round(sk.zoom * 100)}%`;
+  }
+
+  function sknGetNodeSize(node) {
+    const worldEl = document.getElementById('skn-world');
+    const dom = worldEl?.querySelector(`.skn-node[data-nid="${node.id}"]`);
+    return { w: dom ? dom.offsetWidth : 304, h: dom ? dom.offsetHeight : (node.folded ? 38 : 196) };
+  }
+
+  function sknGetFrameChildren(sk, frId) {
+    return (sk?.segments || []).filter((n) => n.frameId === frId);
+  }
+
+  function sknSyncAllFrameBounds(sk) {
+    const worldEl = document.getElementById('skn-world');
+    if (!sk || !worldEl) return;
+    (sk.frames || []).forEach((fr) => {
+      const kids = sknGetFrameChildren(sk, fr.id);
+      if (kids.length > 0) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        kids.forEach((n) => {
+          const sz = sknGetNodeSize(n);
+          minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+          maxX = Math.max(maxX, n.x + sz.w); maxY = Math.max(maxY, n.y + sz.h);
+        });
+        fr.x = minX - 24;
+        fr.y = minY - 44;
+        fr.w = maxX - minX + 48;
+        fr.h = maxY - minY + 66;
+      } else {
+        fr.w = 260;
+        fr.h = 126;
+      }
+      const fDom = worldEl.querySelector(`.skn-frame[data-fid="${fr.id}"]`);
+      if (fDom) {
+        fDom.style.left = `${fr.x}px`;
+        fDom.style.top = `${fr.y}px`;
+        fDom.style.width = `${fr.w}px`;
+        fDom.style.height = `${fr.h}px`;
+        const meta = fDom.querySelector('.skn-frame-meta');
+        if (meta) meta.textContent = kids.length ? `${kids.length} 个节点 · 自动包裹` : '空分组';
+        const emptyEl = fDom.querySelector('.skn-frame-empty');
+        if (emptyEl) emptyEl.style.display = kids.length ? 'none' : 'flex';
+      }
+    });
+  }
+
+  function sknAutoLayoutSkill(sk, showFeedback = false) {
+    const vp = document.getElementById('skn-viewport');
+    const worldEl = document.getElementById('skn-world');
+    if (!sk || !Array.isArray(sk.segments) || !sk.segments.length) return;
+    sknAutoSizeAllTextareas();
+
+    const NODE_W = 304;
+    const WIRE_GAP = 290;
+    const PAIR_W = NODE_W + WIRE_GAP + NODE_W;
+    const ROW_GAP = 64;
+    const SUB_LOCKED_GAP = 38;
+    const COL_GAP = 160;
+
+    const getH = (n) => {
+      const dom = worldEl?.querySelector(`.skn-node[data-nid="${n.id}"]`);
+      if (dom && dom.offsetHeight > 0) return dom.offsetHeight;
+      if (n.folded) return 40;
+      const itemCnt = Math.max(1, (n.items || []).length);
+      const stackExtra = (n.stack || []).length ? 36 : 0;
+      return 126 + itemCnt * 32 + stackExtra + (n.locked ? 30 : 0);
+    };
+
+    const earned = sk.segments.filter((s) => !s.locked);
+    const locked = sk.segments.filter((s) => s.locked);
+    const usedLocked = new Set();
+    const units = [];
+
+    earned.forEach((e) => {
+      const kids = locked.filter((l) => l.bindTo === e.id);
+      kids.forEach((k) => usedLocked.add(k.id));
+      const eH = getH(e);
+      if (kids.length > 0) {
+        const lH = kids.reduce((sum, k) => sum + getH(k), 0) + SUB_LOCKED_GAP * (kids.length - 1);
+        units.push({ earned: e, locked: kids, w: PAIR_W, h: Math.max(eH, lH) });
+      } else {
+        units.push({ earned: e, locked: [], w: NODE_W, h: eH });
+      }
+    });
+    locked.forEach((l) => {
+      if (!usedLocked.has(l.id)) {
+        units.push({ earned: null, locked: [l], w: NODE_W, h: getH(l) });
+      }
     });
 
-    /* ----- TAB 2: Dedicated Spacious Title & Multi-line Subtitle View ----- */
-    if (skillModalTab === 'meta') {
-      wrap.innerHTML = `
-        <div class="sk-meta-view">
-          <div class="sk-meta-inner">
-            <div class="sk-meta-top">
-              <div class="prop-group">
-                <label class="prop-label">组件标题 (title)</label>
-                <input data-sk-meta="title" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" placeholder="个人能力成长档案" />
-              </div>
-              <div class="prop-group">
-                <label class="prop-label">HUD 角标 (badge)</label>
-                <input data-sk-meta="badge" type="text" class="field-input mono" value="${escAttr(skillDraft.badge || '')}" placeholder="SKILL MATRIX" />
-              </div>
-            </div>
-            <div class="prop-group">
-              <label class="prop-label">
-                <span>副标题提示 (subtitle · 支持按 Enter 换行，可拖拽右下角放大)</span>
-                <span class="mono text-muted" style="font-size:10.5px;">多行文本</span>
-              </label>
-              <textarea data-sk-meta="subtitle" rows="7" class="field-textarea sk-subtitle-ta" placeholder="输入免责声明、阶段说明或更新记录，支持任意换行...">${escHtml(skillDraft.subtitle || '')}</textarea>
-            </div>
-            <div class="sk-meta-preview">
-              <div class="mono text-muted" style="font-size:11px;">头部即时预览</div>
-              <div class="sm-studio-head-top">
-                <span class="sm-studio-hud" data-sk-meta-prev-badge>${escHtml(skillDraft.badge || 'SKILL MATRIX')}</span>
-                <span class="sm-studio-title" data-sk-meta-prev-title>${escHtml(skillDraft.title || '个人能力成长档案')}</span>
-              </div>
-              <div class="sm-studio-sub" data-sk-meta-prev-sub>${escHtml(skillDraft.subtitle || '')}</div>
-            </div>
+    const vw = Math.max(640, (vp?.clientWidth || 1200) - (sknNOpen ? 356 : 0) - 90);
+    const vh = Math.max(360, (vp?.clientHeight || 680) - 180);
+    const maxCols = Math.min(units.length, units.some((u) => u.w > NODE_W) ? 3 : 4);
+
+    let bestCols = 1;
+    let bestScore = -1;
+    let bestPlan = null;
+
+    for (let cols = 1; cols <= Math.max(1, maxCols); cols++) {
+      const perCol = Math.ceil(units.length / cols);
+      const buckets = [];
+      for (let c = 0; c < cols; c++) {
+        const slice = units.slice(c * perCol, (c + 1) * perCol);
+        if (slice.length) buckets.push(slice);
+      }
+      const colWidths = buckets.map((b) => Math.max(...b.map((u) => u.w)));
+      const colHeights = buckets.map((b) => b.reduce((s, u) => s + u.h, 0) + ROW_GAP * Math.max(0, b.length - 1));
+      const totalW = colWidths.reduce((s, w) => s + w, 0) + COL_GAP * Math.max(0, buckets.length - 1);
+      const totalH = Math.max(...colHeights, 120);
+      const fitZ = Math.min(vw / totalW, vh / totalH);
+      if (fitZ > bestScore) {
+        bestScore = fitZ;
+        bestCols = buckets.length;
+        bestPlan = { buckets, colWidths };
+      }
+    }
+
+    if (bestPlan) {
+      let curX = 40;
+      bestPlan.buckets.forEach((bucket, cIdx) => {
+        let curY = 24;
+        bucket.forEach((u) => {
+          if (u.earned && u.locked.length > 0) {
+            u.earned.x = curX;
+            u.earned.y = curY;
+            let ly = curY;
+            u.locked.forEach((l) => {
+              l.x = curX + NODE_W + WIRE_GAP;
+              l.y = ly;
+              ly += getH(l) + SUB_LOCKED_GAP;
+            });
+          } else if (u.earned) {
+            u.earned.x = curX;
+            u.earned.y = curY;
+          } else if (u.locked[0]) {
+            u.locked[0].x = curX;
+            u.locked[0].y = curY;
+          }
+          curY += u.h + ROW_GAP;
+        });
+        curX += bestPlan.colWidths[cIdx] + COL_GAP;
+      });
+    }
+
+    sk._needsAutoLayout = false;
+    if (worldEl) {
+      sk.segments.forEach((n) => {
+        const dom = worldEl.querySelector(`.skn-node[data-nid="${n.id}"]`);
+        if (dom) {
+          dom.style.left = `${n.x}px`;
+          dom.style.top = `${n.y}px`;
+        }
+      });
+    }
+    sknSyncAllFrameBounds(sk);
+    sknFrameAll(false);
+    sknDrawAllWires();
+    if (showFeedback) {
+      sknSfx.tick();
+      showToast(`已按 ${bestCols} 列自动整理「${sk.name}」全部节点`);
+    }
+  }
+
+  function sknEnsureLayoutAndFrame() {
+    const sk = sknGetActiveSkill();
+    const vp = document.getElementById('skn-viewport');
+    if (!sk || !vp || vp.clientWidth === 0) return;
+    sknAutoSizeAllTextareas();
+    if (sk._needsAutoLayout) {
+      sknAutoLayoutSkill(sk, false);
+    } else {
+      sknSyncAllFrameBounds(sk);
+      sknFrameAll(false);
+      sknDrawAllWires();
+    }
+  }
+
+  function sknFrameAll(onlySelected = false) {
+    const sk = sknGetActiveSkill();
+    const vp = document.getElementById('skn-viewport');
+    if (!sk || !vp || vp.clientWidth === 0) return;
+    const nodes = onlySelected && sknSelectedNodes.size
+      ? sk.segments.filter((n) => sknSelectedNodes.has(n.id))
+      : sk.segments;
+    const frames = onlySelected && sknSelectedFrames.size
+      ? (sk.frames || []).filter((f) => sknSelectedFrames.has(f.id))
+      : (onlySelected ? [] : (sk.frames || []));
+    if (!nodes.length && !frames.length) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodes.forEach((n) => {
+      const sz = sknGetNodeSize(n);
+      minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + sz.w); maxY = Math.max(maxY, n.y + sz.h);
+    });
+    frames.forEach((f) => {
+      minX = Math.min(minX, f.x); minY = Math.min(minY, f.y);
+      maxX = Math.max(maxX, f.x + f.w); maxY = Math.max(maxY, f.y + f.h);
+    });
+    const vw = vp.clientWidth - (sknNOpen ? 356 : 0);
+    const vh = vp.clientHeight - 160;
+    const z = Math.max(0.32, Math.min(1.12, Math.min((vw - 90) / Math.max(120, maxX - minX), (vh - 70) / Math.max(120, maxY - minY))));
+    sk.zoom = z;
+    sk.panX = (vw - (maxX - minX) * z) / 2 - minX * z;
+    sk.panY = 98 + (vh - (maxY - minY) * z) / 2 - minY * z;
+    sknApplyTransform();
+  }
+
+  function sknUpdateDockVisibility() {
+    const dock = document.getElementById('skn-dock');
+    if (dock) dock.classList.toggle('is-show', sknSelectedNodes.size > 0 || sknSelectedFrames.size > 0);
+  }
+
+  function sknUpdateSelectionClasses() {
+    const worldEl = document.getElementById('skn-world');
+    if (worldEl) {
+      worldEl.querySelectorAll('.skn-node').forEach((el) => el.classList.toggle('is-sel', sknSelectedNodes.has(el.dataset.nid)));
+      worldEl.querySelectorAll('.skn-frame').forEach((el) => el.classList.toggle('is-sel', sknSelectedFrames.has(el.dataset.fid)));
+    }
+    sknUpdateDockVisibility();
+  }
+
+  function sknUpdateNodeDeltaDom(node) {
+    const worldEl = document.getElementById('skn-world');
+    const dom = worldEl?.querySelector(`.skn-node[data-nid="${node.id}"]`);
+    if (!dom) return;
+    dom.classList.toggle('is-zero', Number(node.delta) === 0);
+    const valEl = dom.querySelector('.skn-scrub-val');
+    if (valEl) valEl.textContent = `${node.delta}%`;
+    const fillEl = dom.querySelector('.skn-scrub-fill');
+    if (fillEl) fillEl.style.width = `${Math.min(100, node.delta * 2.5)}%`;
+    const tagEl = dom.querySelector('.skn-kind-tag');
+    if (tagEl) tagEl.textContent = node.locked ? (node.delta === 0 ? '✓ 0%' : `${node.delta}%`) : (node.delta === 0 ? '0%' : `+${node.delta}%`);
+  }
+
+  function sknGetSocketWorldCenter(el) {
+    const sk = sknGetActiveSkill();
+    const vp = document.getElementById('skn-viewport');
+    const vr = vp.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return {
+      x: (r.left + r.width / 2 - vr.left - sk.panX) / sk.zoom,
+      y: (r.top + r.height / 2 - vr.top - sk.panY) / sk.zoom,
+    };
+  }
+
+  function sknCubicPath(x1, y1, x2, y2) {
+    const dx = Math.max(64, Math.abs(x2 - x1) * 0.48);
+    return {
+      d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+      cx1: x1 + dx, cy1: y1, cx2: x2 - dx, cy2: y2,
+    };
+  }
+
+  function sknRenderSkillTabs() {
+    const wrap = document.getElementById('skn-skill-tabs');
+    if (!wrap || !skillDraft) return;
+    wrap.innerHTML = skillDraft.skills.map((sk) => {
+      const rgb = smHexToRgb(sk.color);
+      const st = getSkillStats(sk);
+      return `
+        <button type="button" class="skn-sk-tab ${sk.id === skillSelectedId ? 'is-active' : ''}" data-skn-sktab="${escAttr(sk.id)}" style="--sk-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};" title="切换至「${escAttr(sk.name)}」节点画布">
+          <span class="skn-sk-dot"></span>
+          <span>${escHtml(sk.name || '未命名能力')}</span>
+          <span class="skn-sk-pct mono">${st.earnedTotal}%/${st.total}%</span>
+        </button>
+      `;
+    }).join('') + `<button type="button" class="skn-btn" id="skn-btn-new-skill" title="新增一个并行的能力节点图">＋ 新建能力图谱</button>`;
+
+    wrap.querySelectorAll('[data-skn-sktab]').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.dataset.sknSktab === skillSelectedId) return;
+        skillSelectedId = btn.dataset.sknSktab;
+        sknSelectedNodes.clear();
+        sknSelectedFrames.clear();
+        skSelectedSegId = null;
+        sknSfx.tick();
+        sknRefreshCanvasAll();
+        requestAnimationFrame(() => sknEnsureLayoutAndFrame());
+      };
+    });
+    const newSkBtn = document.getElementById('skn-btn-new-skill');
+    if (newSkBtn) {
+      newSkBtn.onclick = () => {
+        const idx = skillDraft.skills.length;
+        const col = SKILL_COLOR_PRESETS[idx % SKILL_COLOR_PRESETS.length].hex;
+        const id = smUid('sk');
+        const eId = smUid('seg');
+        const lId = smUid('seg');
+        const eItems = [{ id: smUid('si'), text: '基础阶段记录' }];
+        const lItems = [{ id: smUid('si'), text: '下一步进阶目标' }];
+        skillDraft.skills.push({
+          id,
+          name: `新能力 ${idx + 1}`,
+          color: col,
+          label: '初探中',
+          panX: 96, panY: 124, zoom: 0.94,
+          frames: [],
+          subLinks: [],
+          segments: [
+            { id: eId, delta: 0, locked: false, tag: '', bindTo: '', title: '基础能力', desc: '· 基础阶段记录', items: eItems, color: '', stack: [], x: 24, y: 20, folded: false, frameId: null },
+            { id: lId, delta: 15, locked: true, tag: '待解锁', bindTo: eId, title: '基础能力 · 进阶', desc: '· 下一步进阶目标', items: lItems, color: '', stack: [], x: 496, y: 20, folded: false, frameId: null },
+          ],
+        });
+        skillSelectedId = id;
+        sknSelectedNodes.clear();
+        sknSelectedFrames.clear();
+        sknNOpen = true;
+        markSkillDirty();
+        sknSfx.link();
+        showToast('已创建并行能力图谱，可在右侧 N 面板修改名称与主题色');
+        sknRefreshCanvasAll();
+        requestAnimationFrame(() => sknFrameAll(false));
+      };
+    }
+  }
+
+  function sknRenderLiveBar() {
+    const sk = sknGetActiveSkill();
+    const inner = document.getElementById('skn-live-inner');
+    if (!sk || !inner) return;
+    const rgb = smHexToRgb(sk.color);
+    const { earned, locked } = getOrderedSkillSegments(sk);
+    const st = getSkillStats(sk);
+    const scale = Math.max(100, st.total);
+    const statsEl = document.getElementById('skn-stats-txt');
+    if (statsEl) statsEl.textContent = `${sk.name} · 已完成 ${st.earnedTotal}% / 未完成 ${st.lockedTotal}%`;
+
+    inner.style.setProperty('--sk-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+    let cur = 0;
+    inner.innerHTML = [...earned, ...locked].filter((n) => (Number(n.delta) || 0) > 0).map((n) => {
+      const left = (cur / scale) * 100;
+      const w = (n.delta / scale) * 100;
+      cur += n.delta;
+      return `
+        <div class="skn-live-seg ${n.locked ? 'skn-live-seg--locked' : 'skn-live-seg--earned'} ${sknSelectedNodes.has(n.id) ? 'is-sel' : ''}" data-skn-live="${escAttr(n.id)}" style="left:${left}%;width:calc(${w}% - 2px);" title="${escAttr(n.title)} ${n.delta}%（点击聚焦 / 拖右边缘改百分比）">
+          <div class="skn-live-resize" data-skn-lres="${escAttr(n.id)}"></div>
+        </div>
+      `;
+    }).join('');
+
+    inner.querySelectorAll('[data-skn-live]').forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-skn-lres]')) return;
+        sknSelectedFrames.clear();
+        sknSelectedNodes = new Set([el.dataset.sknLive]);
+        skSelectedSegId = el.dataset.sknLive;
+        sknSfx.tick();
+        sknRefreshCanvasAll();
+        sknFrameAll(true);
+      };
+    });
+    inner.querySelectorAll('[data-skn-lres]').forEach((h) => {
+      h.onpointerdown = (e) => {
+        e.stopPropagation(); e.preventDefault();
+        const node = sk.segments.find((n) => n.id === h.dataset.sknLres);
+        if (!node) return;
+        const trackW = document.getElementById('skn-live-track').getBoundingClientRect().width;
+        const sx = e.clientX, sDelta = Number(node.delta) || 0;
+        let last = sDelta;
+        const onMove = (ev) => {
+          const next = Math.max(0, Math.min(100, sDelta + Math.round(((ev.clientX - sx) / trackW) * Math.max(100, st.total))));
+          if (next !== last) {
+            node.delta = next; last = next;
+            markSkillDirty();
+            sknSfx.tick();
+            sknUpdateNodeDeltaDom(node);
+            sknRenderLiveBar();
+            sknRenderSkillTabs();
+            sknDrawAllWires();
+            sknRenderNPanel();
+          }
+        };
+        const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+    });
+  }
+
+  function sknDrawAllWires() {
+    const sk = sknGetActiveSkill();
+    const vp = document.getElementById('skn-viewport');
+    const worldEl = document.getElementById('skn-world');
+    const svg = document.getElementById('skn-wires-svg');
+    if (!sk || !vp || !worldEl || !svg || vp.clientWidth === 0) return;
+    const skRgb = smHexToRgb(sk.color);
+    worldEl.querySelectorAll('.skn-bridge-ctrl').forEach((b) => b.remove());
+    sknRenderedWires = [];
+    let defsHtml = '';
+    let svgHtml = '';
+    let wireIdx = 0;
+
+    sk.segments.forEach((lNode) => {
+      if (!lNode.locked || !lNode.bindTo) return;
+      const eNode = sk.segments.find((n) => n.id === lNode.bindTo && !n.locked);
+      if (!eNode) return;
+      const sOut = worldEl.querySelector(`.skn-node[data-nid="${eNode.id}"] .skn-sock--out`);
+      const sIn = worldEl.querySelector(`.skn-node[data-nid="${lNode.id}"] .skn-sock--in`);
+      if (!sOut || !sIn) return;
+      const p1 = sknGetSocketWorldCenter(sOut);
+      const p2 = sknGetSocketWorldCenter(sIn);
+      const c = sknCubicPath(p1.x, p1.y, p2.x, p2.y);
+      const hot = sknSelectedNodes.has(eNode.id) || sknSelectedNodes.has(lNode.id);
+      const gradId = `skn-gw-${wireIdx++}`;
+
+      defsHtml += `
+        <linearGradient id="${gradId}" gradientUnits="userSpaceOnUse" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}">
+          <stop offset="0%" stop-color="${escAttr(sk.color)}" />
+          <stop offset="50%" stop-color="#c084fc" />
+          <stop offset="100%" stop-color="#38bdf8" />
+        </linearGradient>
+      `;
+
+      svgHtml += `<path class="skn-w-glow" d="${c.d}" stroke="url(#${gradId})" stroke-width="${hot ? 10 : 7.5}" stroke-opacity="${hot ? 0.28 : 0.16}" />`;
+      svgHtml += `<path class="skn-w-main" d="${c.d}" stroke="url(#${gradId})" stroke-width="${hot ? 4.2 : 3.2}" stroke-opacity="${hot ? 1 : 0.88}" />`;
+      svgHtml += `<path class="skn-w-flow" d="${c.d}" stroke="#ffffff" stroke-width="${hot ? 1.8 : 1.3}" stroke-opacity="${hot ? 0.55 : 0.28}" />`;
+      sknRenderedWires.push({ kind: 'main', lNode, p1, p2, c });
+
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2;
+      const total = Number(eNode.delta) + Number(lNode.delta);
+      const ratio = total > 0 ? (Number(eNode.delta) / total) * 100 : 50;
+
+      const ctrl = document.createElement('div');
+      ctrl.className = 'skn-bridge-ctrl';
+      ctrl.style.left = `${mx}px`;
+      ctrl.style.top = `${my}px`;
+      ctrl.style.setProperty('--sk-rgb', `${skRgb.r}, ${skRgb.g}, ${skRgb.b}`);
+      ctrl.innerHTML = `
+        <span class="mono" data-wb-e style="font-size:11px;font-weight:700;color:${escAttr(sk.color)};">${eNode.delta}%</span>
+        <div class="skn-wb-track" title="左右拖动圆点：向右推进已完成，向左无损回退（保留 0%）">
+          <div class="skn-wb-fill" data-wb-fill style="width:${ratio}%;"></div>
+          <div class="skn-wb-knob" data-wb-knob style="left:${ratio}%;"></div>
+        </div>
+        <span class="mono" data-wb-l style="font-size:11px;font-weight:700;color:#38bdf8;">${lNode.delta}%</span>
+      `;
+      const wbTrack = ctrl.querySelector('.skn-wb-track');
+      const wbFill = ctrl.querySelector('[data-wb-fill]');
+      const wbKnob = ctrl.querySelector('[data-wb-knob]');
+      const wbE = ctrl.querySelector('[data-wb-e]');
+      const wbL = ctrl.querySelector('[data-wb-l]');
+
+      wbTrack.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation(); ev.preventDefault();
+        const pairTot = Number(eNode.delta) + Number(lNode.delta);
+        if (pairTot <= 0) return;
+        let lastE = Number(eNode.delta);
+        const update = (clientX) => {
+          const tr = wbTrack.getBoundingClientRect();
+          const r = Math.max(0, Math.min(1, (clientX - tr.left) / tr.width));
+          const roundedE = Number.isInteger(pairTot) ? Math.round(r * pairTot) : Math.round(r * pairTot * 2) / 2;
+          if (roundedE !== lastE) {
+            eNode.delta = roundedE;
+            lNode.delta = Number((pairTot - roundedE).toFixed(1));
+            lastE = roundedE;
+            markSkillDirty();
+            const pct = (roundedE / pairTot) * 100;
+            wbFill.style.width = `${pct}%`;
+            wbKnob.style.left = `${pct}%`;
+            wbE.textContent = `${eNode.delta}%`;
+            wbL.textContent = `${lNode.delta}%`;
+            sknUpdateNodeDeltaDom(eNode);
+            sknUpdateNodeDeltaDom(lNode);
+            sknRenderLiveBar();
+            sknRenderSkillTabs();
+            sknSfx.sync(roundedE);
+            sknSpark(tr.left + tr.width * (pct / 100), tr.top + tr.height / 2, '#34d399', 4);
+          }
+        };
+        update(ev.clientX);
+        const onMove = (m) => update(m.clientX);
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          sknRenderNPanel();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+      worldEl.appendChild(ctrl);
+    });
+
+    (sk.subLinks || []).forEach((sl) => {
+      const aNode = sk.segments.find((n) => n.id === sl.fromNodeId);
+      const bNode = sk.segments.find((n) => n.id === sl.toNodeId);
+      if (!aNode || !bNode || aNode.folded || bNode.folded) return;
+      const sOut = worldEl.querySelector(`.skn-node[data-nid="${sl.fromNodeId}"] [data-skn-subsock="${sl.fromItemId}"]`);
+      const sIn = worldEl.querySelector(`.skn-node[data-nid="${sl.toNodeId}"] [data-skn-subsock="${sl.toItemId}"]`);
+      if (!sOut || !sIn) return;
+      const p1 = sknGetSocketWorldCenter(sOut);
+      const p2 = sknGetSocketWorldCenter(sIn);
+      const c = sknCubicPath(p1.x, p1.y, p2.x, p2.y);
+      svgHtml += `<path class="skn-w-sub" d="${c.d}" stroke="#34d399" stroke-width="1.8" stroke-opacity="0.88" />`;
+      sknRenderedWires.push({ kind: 'sub', subLinkId: sl.id, p1, p2, c });
+    });
+
+    svg.innerHTML = `<defs>${defsHtml}</defs>${svgHtml}`;
+  }
+
+  function sknStartWireDrag({ kind, fromNode, fromItemId, sockEl }) {
+    const sk = sknGetActiveSkill();
+    const worldEl = document.getElementById('skn-world');
+    const svg = document.getElementById('skn-wires-svg');
+    if (!sk || !worldEl || !svg) return;
+    const start = sknGetSocketWorldCenter(sockEl);
+    const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    temp.setAttribute('fill', 'none');
+    temp.setAttribute('stroke', kind === 'main' ? '#e879f9' : '#34d399');
+    temp.setAttribute('stroke-width', kind === 'main' ? '3' : '2');
+    temp.setAttribute('stroke-dasharray', '6 4');
+    svg.appendChild(temp);
+    let hit = null;
+
+    const onMove = (ev) => {
+      const wp = sknScreenToWorld(ev.clientX, ev.clientY);
+      const c = fromNode.locked ? sknCubicPath(wp.x, wp.y, start.x, start.y) : sknCubicPath(start.x, start.y, wp.x, wp.y);
+      temp.setAttribute('d', c.d);
+      hit = null;
+      if (kind === 'main') {
+        worldEl.querySelectorAll('.skn-node').forEach((nEl) => {
+          const cand = sk.segments.find((n) => n.id === nEl.dataset.nid);
+          const r = nEl.getBoundingClientRect();
+          const ok = cand && cand.locked !== fromNode.locked && ev.clientX >= r.left - 14 && ev.clientX <= r.right + 14 && ev.clientY >= r.top - 10 && ev.clientY <= r.bottom + 10;
+          nEl.classList.toggle('is-drop-ok', Boolean(ok));
+          if (ok) hit = { node: cand };
+        });
+      } else {
+        worldEl.querySelectorAll('[data-skn-subrow]').forEach((rEl) => {
+          const cand = sk.segments.find((n) => n.id === rEl.closest('.skn-node').dataset.nid);
+          const r = rEl.getBoundingClientRect();
+          const over = cand && cand.locked !== fromNode.locked && ev.clientX >= r.left - 22 && ev.clientX <= r.right + 22 && ev.clientY >= r.top - 4 && ev.clientY <= r.bottom + 4;
+          if (over) {
+            hit = { node: cand, itemId: rEl.dataset.sknSubrow };
+            rEl.style.borderColor = sknAreParentLinked(fromNode, cand) ? '#34d399' : '#fb7185';
+          } else {
+            rEl.style.borderColor = '';
+          }
+        });
+      }
+    };
+
+    const onUp = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      temp.remove();
+      worldEl.querySelectorAll('.skn-node').forEach((nEl) => nEl.classList.remove('is-drop-ok'));
+      worldEl.querySelectorAll('[data-skn-subrow]').forEach((rEl) => { rEl.style.borderColor = ''; });
+
+      if (!hit) {
+        const wp = sknScreenToWorld(ev.clientX, ev.clientY);
+        if (kind === 'main' && Math.hypot(wp.x - start.x, wp.y - start.y) > 65) {
+          if (fromNode.locked && sknHasAnyParentLink(sk, fromNode)) return;
+          sknSpawnPairedOppositeNode(fromNode, { x: fromNode.locked ? wp.x - 304 : wp.x, y: wp.y - 20 }, ev.clientX, ev.clientY, false);
+        }
+        return;
+      }
+
+      if (kind === 'main') {
+        const eNode = fromNode.locked ? hit.node : fromNode;
+        const lNode = fromNode.locked ? fromNode : hit.node;
+        lNode.bindTo = eNode.id;
+        markSkillDirty();
+        sknSfx.link();
+        sknSpark(ev.clientX, ev.clientY, sk.color, 16);
+        showToast(`已连接主节点：${eNode.title || '已完成'} ↔ ${lNode.title || '未完成'}`);
+        sknRefreshCanvasAll();
+      } else {
+        if (!sknAreParentLinked(fromNode, hit.node)) {
+          sknSfx.err();
+          showToast('这两个大节点尚未连接！请先连接它们的主干端口');
+          return;
+        }
+        const fN = fromNode.locked ? hit.node : fromNode;
+        const fI = fromNode.locked ? hit.itemId : fromItemId;
+        const tN = fromNode.locked ? fromNode : hit.node;
+        const tI = fromNode.locked ? fromItemId : hit.itemId;
+        if (!(sk.subLinks || []).some((sl) => sl.fromNodeId === fN.id && sl.fromItemId === fI && sl.toNodeId === tN.id && sl.toItemId === tI)) {
+          sk.subLinks.push({ id: smUid('sl'), fromNodeId: fN.id, fromItemId: fI, toNodeId: tN.id, toItemId: tI });
+          sknSfx.link();
+          sknSpark(ev.clientX, ev.clientY, '#34d399', 14);
+          sknRefreshCanvasAll();
+        }
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  function sknRenderWorld() {
+    const sk = sknGetActiveSkill();
+    const worldEl = document.getElementById('skn-world');
+    if (!sk || !worldEl) return;
+    const skRgb = smHexToRgb(sk.color);
+    worldEl.querySelectorAll('.skn-frame, .skn-node, .skn-bridge-ctrl').forEach((el) => el.remove());
+
+    /* 1. Render Auto-Shrink Parent Frames */
+    (sk.frames || []).forEach((fr) => {
+      const fEl = document.createElement('div');
+      fEl.className = `skn-frame ${sknSelectedFrames.has(fr.id) ? 'is-sel' : ''}`;
+      fEl.dataset.fid = fr.id;
+      fEl.style.setProperty('--fr-rgb', fr.rgb || '139, 92, 246');
+      fEl.innerHTML = `
+        <div class="skn-frame-head" data-skn-frhead="${escAttr(fr.id)}" title="拖动标题移动整组节点 · 双击或按 F2 改名 · X 解散分组框（保留节点）">
+          <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+            <span class="skn-frame-title" data-skn-frtitle="${escAttr(fr.id)}">${escHtml(fr.title)}</span>
+            <span class="skn-frame-meta mono"></span>
+          </div>
+          <div class="skn-frame-actions">
+            <button type="button" class="skn-fr-btn" data-skn-frdel="${escAttr(fr.id)}" title="解散分组框（保留所有节点）">✕ 解散</button>
+          </div>
+        </div>
+        <div class="skn-frame-empty">空分组框 · 将未入组节点拖到这里即可自动加入并贴合</div>
+        <div class="skn-frame-join-badge">＋ 松手加入「${escHtml(fr.title)}」</div>
+      `;
+
+      fEl.querySelector(`[data-skn-frtitle="${fr.id}"]`).ondblclick = (e) => {
+        e.stopPropagation();
+        sknBeginInlineRenameFrame(fr);
+      };
+
+      fEl.querySelector(`[data-skn-frhead="${fr.id}"]`).addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || sknSpaceDown || e.target.closest('button, input')) return;
+        e.stopPropagation(); e.preventDefault();
+        if (!e.shiftKey) {
+          if (!sknSelectedFrames.has(fr.id)) {
+            sknSelectedNodes.clear();
+            sknSelectedFrames = new Set([fr.id]);
+          }
+        } else {
+          if (sknSelectedFrames.has(fr.id)) sknSelectedFrames.delete(fr.id);
+          else sknSelectedFrames.add(fr.id);
+        }
+        sknUpdateSelectionClasses();
+        sknRenderNPanel();
+
+        const moveFrames = sk.frames.filter((f) => sknSelectedFrames.has(f.id)).map((f) => ({ f, ox: f.x, oy: f.y }));
+        const memberSet = new Set();
+        moveFrames.forEach(({ f }) => sknGetFrameChildren(sk, f.id).forEach((n) => memberSet.add(n)));
+        sk.segments.forEach((n) => { if (sknSelectedNodes.has(n.id)) memberSet.add(n); });
+        const moveNodes = Array.from(memberSet).map((n) => ({ n, ox: n.x, oy: n.y }));
+
+        const sx = e.clientX, sy = e.clientY;
+        const onMove = (ev) => {
+          const dx = (ev.clientX - sx) / sk.zoom;
+          const dy = (ev.clientY - sy) / sk.zoom;
+          moveFrames.forEach(({ f, ox, oy }) => { f.x = ox + dx; f.y = oy + dy; });
+          moveNodes.forEach(({ n, ox, oy }) => {
+            n.x = ox + dx; n.y = oy + dy;
+            const dom = worldEl.querySelector(`.skn-node[data-nid="${n.id}"]`);
+            if (dom) { dom.style.left = `${n.x}px`; dom.style.top = `${n.y}px`; }
+          });
+          sknSyncAllFrameBounds(sk);
+          sknDrawAllWires();
+        };
+        const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
+      fEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || sknSpaceDown || e.target.closest('.skn-frame-head')) return;
+        e.stopPropagation();
+        sknStartMarqueeOrSelectFrame(e, fr);
+      });
+      fEl.querySelector(`[data-skn-frdel="${fr.id}"]`).onclick = (e) => {
+        e.stopPropagation();
+        sknDissolveFrame(fr.id);
+      };
+      worldEl.appendChild(fEl);
+    });
+
+    /* 2. Render Nodes */
+    sk.segments.forEach((node) => {
+      if (!Array.isArray(node.items)) node.items = sknDescToItems(node.desc);
+      const el = document.createElement('div');
+      const nRgb = node.locked ? '56, 189, 248' : `${skRgb.r}, ${skRgb.g}, ${skRgb.b}`;
+      const parentLinked = sknHasAnyParentLink(sk, node);
+      const parentFrame = node.frameId ? (sk.frames || []).find((f) => f.id === node.frameId) : null;
+
+      el.className = [
+        'skn-node',
+        node.locked ? 'is-locked' : '',
+        Number(node.delta) === 0 ? 'is-zero' : '',
+        sknSelectedNodes.has(node.id) ? 'is-sel' : '',
+        node.folded ? 'is-folded' : '',
+      ].join(' ');
+      el.dataset.nid = node.id;
+      el.style.left = `${node.x}px`;
+      el.style.top = `${node.y}px`;
+      el.style.setProperty('--n-rgb', nRgb);
+
+      const subRowsHtml = node.items.map((it) => {
+        const isLinked = (sk.subLinks || []).some((sl) => (sl.fromNodeId === node.id && sl.fromItemId === it.id) || (sl.toNodeId === node.id && sl.toItemId === it.id));
+        return `
+          <div class="skn-sub-row ${isLinked ? 'is-sub-linked' : ''}" data-skn-subrow="${escAttr(it.id)}">
+            <span class="skn-sub-dot">·</span>
+            <textarea class="skn-sub-in" rows="1" data-skn-subedit="${escAttr(it.id)}" placeholder="输入说明（支持自动换行、回车换行，Ctrl+Enter 新增一条）...">${escHtml(it.text)}</textarea>
+            ${parentLinked ? `<button type="button" class="skn-sub-act" data-skn-submove="${escAttr(it.id)}" title="${node.locked ? '迁入已完成节点' : '回退到未完成节点'}">${node.locked ? '◀' : '▶'}</button>` : ''}
+            <button type="button" class="skn-sub-act del" data-skn-subdel="${escAttr(it.id)}" title="删除">✕</button>
+            <div class="skn-sub-sock ${node.locked ? 'skn-sub-sock--in' : 'skn-sub-sock--out'} ${parentLinked ? '' : 'is-gated'}" data-skn-subsock="${escAttr(it.id)}" title="${parentLinked ? '拖线连接到对应节点的 · 介绍行' : '需先连接两个大节点主干端口'}"></div>
+          </div>
+        `;
+      }).join('');
+
+      const iconsHtml = (node.stack || []).map((rawItem) => {
+        const it = normalizeStackItem(rawItem);
+        if (!it) return '';
+        const iconEl = renderStudioTintedIconHtml(it.src, it.color, 'skn-chip-mask', 'skn-chip-img', it.label);
+        return `<span class="skn-chip" data-skn-open-n title="${escAttr(it.label || it.src)}">${iconEl}${it.label ? `<span>${escHtml(it.label)}</span>` : ''}</span>`;
+      }).join('');
+
+      el.innerHTML = `
+        <div class="skn-node-head" data-skn-head="${escAttr(node.id)}" title="${parentFrame ? `属于分组「${escAttr(parentFrame.title)}」(Alt+P 脱离) · ` : ''}拖动移动节点 · 双击或按 F2 重命名">
+          <button type="button" class="skn-fold-btn" data-skn-fold="${escAttr(node.id)}">${node.folded ? '▸' : '▾'}</button>
+          ${parentFrame ? `<span class="skn-in-frame-dot" style="--fr-dot-rgb:${parentFrame.rgb || '139,92,246'};" title="已加入分组「${escAttr(parentFrame.title)}」· Alt+P 脱离"></span>` : ''}
+          <span class="skn-title-lbl" data-skn-titlelbl="${escAttr(node.id)}">${escHtml(node.title || (node.locked ? '未命名目标' : '未命名节点'))}</span>
+          <span class="skn-kind-tag mono">${node.locked ? (Number(node.delta) === 0 ? '✓ 0%' : `${node.delta}%`) : (Number(node.delta) === 0 ? '0%' : `+${node.delta}%`)}</span>
+          <div class="skn-sock ${node.locked ? 'skn-sock--in' : 'skn-sock--out'}" data-skn-mainsock="${escAttr(node.id)}" title="${node.locked ? '主干输入口（拖到空白处松手可生成对应已完成节点）' : '主干输出口（拖到空白处松手可生成对应未完成节点）'}"></div>
+        </div>
+
+        <div class="skn-node-body">
+          <div class="skn-scrub" data-skn-scrub="${escAttr(node.id)}" title="左右拖动直接调整百分比">
+            <div class="skn-scrub-fill" style="width:${Math.min(100, (Number(node.delta) || 0) * 2.5)}%;"></div>
+            <span class="skn-scrub-lbl">${node.locked ? '待完成占比' : '已完成占比'}</span>
+            <span class="skn-scrub-val mono">${node.delta}%</span>
+          </div>
+
+          ${node.locked ? `<input class="skn-tag-in" data-skn-tag="${escAttr(node.id)}" value="${escAttr(node.tag || '')}" placeholder="右侧角标文字（如：进阶中）" />` : ''}
+
+          <div class="skn-sub-list">
+            ${subRowsHtml}
+            <button type="button" class="skn-sub-add" data-skn-subadd="${escAttr(node.id)}">+ · 添加介绍项</button>
+          </div>
+
+          <div class="skn-icons-bar">
+            ${iconsHtml}
+            <button type="button" class="skn-btn" data-skn-pick="${escAttr(node.id)}" style="padding:2px 6px;font-size:10px;">＋ 图标</button>
+            ${!node.locked
+              ? `<button type="button" class="skn-pair-btn" data-skn-pair="${escAttr(node.id)}" style="margin-left:auto;" title="快捷键 E · 生成并连接对应的未完成节点">＋ 对应未完成</button>`
+              : (!parentLinked ? `<button type="button" class="skn-pair-btn to-earned" data-skn-pair="${escAttr(node.id)}" style="margin-left:auto;" title="快捷键 E · 生成并连接对应的 0% 已完成节点">＋ 对应已完成</button>` : '')
+            }
           </div>
         </div>
       `;
-      wrap.querySelectorAll('[data-sk-meta]').forEach((inp) => {
+
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || sknSpaceDown) return;
+        if (e.target.closest('.skn-sock, .skn-sub-sock, .skn-scrub, input, textarea, button')) {
+          if (!sknSelectedNodes.has(node.id)) {
+            sknSelectedFrames.clear();
+            sknSelectedNodes = new Set([node.id]);
+            skSelectedSegId = node.id;
+            sknUpdateSelectionClasses();
+            sknRenderLiveBar();
+            sknRenderNPanel();
+          }
+          return;
+        }
+        e.stopPropagation();
+        if (e.shiftKey) {
+          if (sknSelectedNodes.has(node.id)) sknSelectedNodes.delete(node.id);
+          else sknSelectedNodes.add(node.id);
+        } else if (!sknSelectedNodes.has(node.id)) {
+          sknSelectedFrames.clear();
+          sknSelectedNodes = new Set([node.id]);
+        }
+        skSelectedSegId = Array.from(sknSelectedNodes)[0] || null;
+        sknUpdateSelectionClasses();
+        sknRenderLiveBar();
+        sknRenderNPanel();
+
+        const moving = sk.segments.filter((n) => sknSelectedNodes.has(n.id)).map((n) => ({ n, ox: n.x, oy: n.y }));
+        const sx = e.clientX, sy = e.clientY;
+        let dropFrame = null;
+
+        const onMove = (ev) => {
+          const dx = (ev.clientX - sx) / sk.zoom;
+          const dy = (ev.clientY - sy) / sk.zoom;
+          moving.forEach(({ n, ox, oy }) => {
+            n.x = ox + dx; n.y = oy + dy;
+            const dom = worldEl.querySelector(`.skn-node[data-nid="${n.id}"]`);
+            if (dom) { dom.style.left = `${n.x}px`; dom.style.top = `${n.y}px`; }
+          });
+          sknSyncAllFrameBounds(sk);
+          sknDrawAllWires();
+
+          dropFrame = null;
+          const hasUngrouped = moving.some(({ n }) => !n.frameId);
+          worldEl.querySelectorAll('.skn-frame').forEach((fDom) => {
+            const fr = (sk.frames || []).find((f) => f.id === fDom.dataset.fid);
+            const r = fDom.getBoundingClientRect();
+            const over = hasUngrouped && fr && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+            fDom.classList.toggle('is-drop-join', Boolean(over));
+            if (over) dropFrame = fr;
+          });
+        };
+        const onUp = (ev) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          worldEl.querySelectorAll('.skn-frame').forEach((fDom) => fDom.classList.remove('is-drop-join'));
+          if (dropFrame) {
+            let joined = 0;
+            moving.forEach(({ n }) => { if (!n.frameId) { n.frameId = dropFrame.id; joined++; } });
+            if (joined > 0) {
+              sknSfx.link();
+              sknSpark(ev.clientX, ev.clientY, '#34d399', 14);
+              showToast(`已加入分组「${dropFrame.title}」（按 Alt+P 可随时脱离）`);
+              sknRefreshCanvasAll();
+            }
+          }
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
+      el.querySelector(`[data-skn-scrub="${node.id}"]`).addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); e.preventDefault();
+        const sx = e.clientX, startVal = Number(node.delta) || 0;
+        let lastVal = startVal;
+        const onMove = (ev) => {
+          const nextVal = Math.max(0, Math.min(100, startVal + Math.round((ev.clientX - sx) / 7)));
+          if (nextVal !== lastVal) {
+            node.delta = nextVal; lastVal = nextVal;
+            markSkillDirty();
+            sknSfx.tick();
+            sknUpdateNodeDeltaDom(node);
+            sknRenderLiveBar();
+            sknRenderSkillTabs();
+            sknDrawAllWires();
+            sknRenderNPanel();
+          }
+        };
+        const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
+      el.querySelector(`[data-skn-fold="${node.id}"]`).onclick = (e) => {
+        e.stopPropagation(); node.folded = !node.folded; sknSfx.tick(); sknRenderWorld();
+      };
+      el.querySelector(`[data-skn-titlelbl="${node.id}"]`).ondblclick = (e) => {
+        e.stopPropagation(); sknBeginInlineRenameNode(node);
+      };
+      const pairBtn = el.querySelector(`[data-skn-pair="${node.id}"]`);
+      if (pairBtn) pairBtn.onclick = (e) => {
+        e.stopPropagation();
+        sknSpawnPairedOppositeNode(node, null, e.clientX, e.clientY, false);
+      };
+      const tagInp = el.querySelector(`[data-skn-tag="${node.id}"]`);
+      if (tagInp) tagInp.oninput = (e) => { node.tag = e.target.value; markSkillDirty(); };
+
+      el.querySelectorAll('[data-skn-subedit]').forEach((inp) => {
         inp.oninput = () => {
-          skillDraft[inp.dataset.skMeta] = inp.value;
+          const it = node.items.find((x) => x.id === inp.dataset.sknSubedit);
+          if (it) {
+            it.text = inp.value;
+            sknSyncSegDescFromItems(node);
+            markSkillDirty();
+            sknAutoSizeTextarea(inp);
+            sknSyncAllFrameBounds(sk);
+            sknDrawAllWires();
+            const nDesc = document.getElementById('skn-n-desc');
+            if (nDesc && document.activeElement !== nDesc && sknSelectedNodes.has(node.id)) {
+              nDesc.value = node.desc || '';
+            }
+          }
+        };
+        inp.onkeydown = (ke) => {
+          if ((ke.ctrlKey || ke.metaKey) && ke.key === 'Enter') {
+            ke.preventDefault();
+            const idx = node.items.findIndex((x) => x.id === inp.dataset.sknSubedit);
+            const sid = smUid('si');
+            node.items.splice(idx >= 0 ? idx + 1 : node.items.length, 0, { id: sid, text: '' });
+            sknSyncSegDescFromItems(node);
+            markSkillDirty();
+            sknSfx.tick();
+            sknRenderWorld();
+            const fresh = worldEl.querySelector(`[data-skn-subedit="${sid}"]`);
+            if (fresh) fresh.focus();
+          }
+        };
+      });
+      el.querySelectorAll('[data-skn-subdel]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          node.items = node.items.filter((x) => x.id !== btn.dataset.sknSubdel);
+          sknSyncSegDescFromItems(node);
           markSkillDirty();
-          const b = wrap.querySelector('[data-sk-meta-prev-badge]');
-          const t = wrap.querySelector('[data-sk-meta-prev-title]');
-          const s = wrap.querySelector('[data-sk-meta-prev-sub]');
-          if (b) b.textContent = skillDraft.badge || 'SKILL MATRIX';
-          if (t) t.textContent = skillDraft.title || '个人能力成长档案';
-          if (s) s.textContent = skillDraft.subtitle || '';
+          sknSfx.cut();
+          sknRefreshCanvasAll();
+        };
+      });
+      el.querySelectorAll('[data-skn-submove]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const idx = node.items.findIndex((x) => x.id === btn.dataset.sknSubmove);
+          if (idx < 0) return;
+          const target = node.locked
+            ? sk.segments.find((n) => n.id === node.bindTo && !n.locked)
+            : sk.segments.find((n) => n.locked && n.bindTo === node.id);
+          if (!target) return;
+          if (!Array.isArray(target.items)) target.items = sknDescToItems(target.desc);
+          const [moved] = node.items.splice(idx, 1);
+          target.items.push(moved);
+          sknSyncSegDescFromItems(node);
+          sknSyncSegDescFromItems(target);
+          markSkillDirty();
+          sknSfx.link();
+          sknSpark(e.clientX, e.clientY, '#34d399', 14);
+          showToast(node.locked ? `已迁移「· ${moved.text}」→ ${target.title}` : `已回退「· ${moved.text}」→ ${target.title}`);
+          sknRefreshCanvasAll();
+        };
+      });
+      el.querySelector(`[data-skn-subadd="${node.id}"]`).onclick = (e) => {
+        e.stopPropagation();
+        const sid = smUid('si');
+        node.items.push({ id: sid, text: '' });
+        sknSyncSegDescFromItems(node);
+        markSkillDirty();
+        sknSfx.tick();
+        sknRenderWorld();
+        const fresh = worldEl.querySelector(`[data-skn-subedit="${sid}"]`);
+        if (fresh) fresh.focus();
+      };
+      el.querySelector(`[data-skn-pick="${node.id}"]`).onclick = (e) => {
+        e.stopPropagation();
+        sknSelectedFrames.clear();
+        sknSelectedNodes = new Set([node.id]);
+        skSelectedSegId = node.id;
+        skPickerSegId = node.id;
+        skPickerMode = 'article';
+        skPickerSearch = '';
+        sknNOpen = true;
+        renderSkillAssetPicker();
+        sknRefreshCanvasAll();
+      };
+      el.querySelectorAll('[data-skn-open-n]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          sknSelectedFrames.clear();
+          sknSelectedNodes = new Set([node.id]);
+          skSelectedSegId = node.id;
+          sknNOpen = true;
+          sknRefreshCanvasAll();
+        };
+      });
+
+      el.querySelector(`[data-skn-mainsock="${node.id}"]`).addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); e.preventDefault();
+        sknStartWireDrag({ kind: 'main', fromNode: node, sockEl: e.currentTarget });
+      });
+      el.querySelectorAll('[data-skn-subsock]').forEach((sEl) => {
+        sEl.addEventListener('pointerdown', (e) => {
+          e.stopPropagation(); e.preventDefault();
+          if (!sknHasAnyParentLink(sk, node)) {
+            sknSfx.err();
+            el.classList.remove('skn-shake');
+            void el.offsetWidth;
+            el.classList.add('skn-shake');
+            showToast('需先连接两个大节点的主干端口，才能连接内部的 · 小介绍');
+            return;
+          }
+          sknStartWireDrag({ kind: 'sub', fromNode: node, fromItemId: sEl.dataset.sknSubsock, sockEl: sEl });
+        });
+      });
+
+      worldEl.appendChild(el);
+    });
+
+    sknAutoSizeAllTextareas();
+    sknSyncAllFrameBounds(sk);
+    sknDrawAllWires();
+  }
+
+  function sknRenderNPanel() {
+    const panel = document.getElementById('skn-n-panel');
+    const scroll = document.getElementById('skn-n-scroll');
+    const headTitle = document.getElementById('skn-n-title');
+    const sk = sknGetActiveSkill();
+    if (!panel || !scroll || !headTitle || !sk) return;
+    panel.classList.toggle('is-open', sknNOpen);
+
+    if (sknSelectedFrames.size > 0 && sknSelectedNodes.size === 0) {
+      const fr = (sk.frames || []).find((f) => sknSelectedFrames.has(f.id));
+      if (fr) {
+        const kids = sknGetFrameChildren(sk, fr.id);
+        headTitle.textContent = '▢ 分组框属性 (N)';
+        scroll.innerHTML = `
+          <div class="prop-group">
+            <label class="prop-label"><span>分组框名称</span><span class="mono">${kids.length} 节点</span></label>
+            <input id="skn-n-frtitle" type="text" class="field-input" value="${escAttr(fr.title)}" />
+          </div>
+          <div class="prop-group">
+            <label class="prop-label">分组框色调</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${SKN_FRAME_COLORS.map((fc) => `<button type="button" class="skn-btn ${fr.rgb === fc.rgb ? 'is-on' : ''}" data-skn-frcol="${fc.rgb}"><span style="width:9px;height:9px;border-radius:999px;background:${fc.hex};"></span>${fc.name}</button>`).join('')}
+            </div>
+          </div>
+          <div class="text-muted" style="font-size:11.5px;line-height:1.55;">分组框大小由组内节点自动撑开与收缩。选中组内节点按 <strong>Alt+P</strong> 脱离；拖未入组节点放进框内自动加入。</div>
+          <button type="button" id="skn-n-frdel" class="glass-btn text-rose" style="justify-content:center;">✕ 解散分组框（保留框内节点）</button>
+        `;
+        document.getElementById('skn-n-frtitle').oninput = (e) => { fr.title = e.target.value; sknRenderWorld(); };
+        scroll.querySelectorAll('[data-skn-frcol]').forEach((b) => {
+          b.onclick = () => { fr.rgb = b.dataset.sknFrcol; sknSfx.tick(); sknRefreshCanvasAll(); };
+        });
+        document.getElementById('skn-n-frdel').onclick = () => sknDissolveFrame(fr.id);
+        return;
+      }
+    }
+
+    const node = sk.segments.find((n) => sknSelectedNodes.has(n.id));
+    if (node) {
+      headTitle.textContent = '⚙ 节点属性与技术栈图标 (N)';
+      const parentFr = node.frameId ? (sk.frames || []).find((f) => f.id === node.frameId) : null;
+      const stackList = (node.stack || []).map(normalizeStackItem).filter(Boolean);
+      scroll.innerHTML = `
+        <div class="prop-group">
+          <label class="prop-label"><span>节点标题</span><span class="mono">${node.locked ? '未完成' : '已完成'} · ${node.delta}%</span></label>
+          <input id="skn-n-title" type="text" class="field-input" value="${escAttr(node.title || '')}" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label"><span>节点介绍说明（支持多行换行）</span><span class="mono" style="font-size:10px;opacity:0.7;">每条以 · 开头</span></label>
+          <textarea id="skn-n-desc" rows="5" class="field-textarea" style="line-height:1.55;" placeholder="· 第一条介绍说明（可直接回车换行）&#10;· 第二条介绍说明">${escHtml(node.desc || '')}</textarea>
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">所属分组框</label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(5,3,14,0.8);border:1px solid rgba(167,139,250,0.22);font-size:12px;">
+            <span>${parentFr ? `▢ ${escHtml(parentFr.title)}` : '未加入分组框'}</span>
+            ${parentFr
+              ? `<button type="button" id="skn-n-unparent" class="skn-btn" style="padding:2px 7px;font-size:10.5px;">Alt+P 脱离</button>`
+              : `<button type="button" id="skn-n-packone" class="skn-btn" style="padding:2px 7px;font-size:10.5px;">Ctrl+J 入新组</button>`
+            }
+          </div>
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">
+            <span>技术栈图标 (${stackList.length})</span>
+            <button type="button" id="skn-n-pick-icon" class="btn-accent-cyan" style="padding:2px 8px;font-size:11px;">＋ 图库选取 / 新建 SVG</button>
+          </label>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${stackList.length ? stackList.map((item, idx) => {
+              const isOrig = String(item.color || '#ffffff').toLowerCase() === 'original';
+              const curHex = isOrig ? '#ffffff' : item.color;
+              const thumbHtml = renderStudioTintedIconHtml(item.src, item.color, 'sk-stack-thumb-mask', 'sk-stack-thumb-img', item.label);
+              return `
+                <div class="sk-icon-row" style="padding:8px;gap:8px;">
+                  <div class="sk-icon-row-thumb">${thumbHtml}</div>
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:4px;">
+                      <input type="text" class="field-input" data-skn-ic-lbl="${idx}" value="${escAttr(item.label || '')}" placeholder="展示名称（留空纯图标）" style="padding:4px 7px;font-size:11.5px;flex:1;" />
+                      <button type="button" class="glass-btn xs" data-skn-ic-mv="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>←</button>
+                      <button type="button" class="glass-btn xs" data-skn-ic-mv="${idx}" data-dir="1" ${idx === stackList.length - 1 ? 'disabled' : ''}>→</button>
+                      <button type="button" class="glass-btn xs text-rose" data-skn-ic-del="${idx}">✕</button>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                      ${SKILL_ICON_COLOR_SWATCHES.map((sw) => `<button type="button" class="sk-icon-swatch ${!isOrig && curHex.toLowerCase() === sw.hex ? 'is-act' : ''}" data-skn-ic-col="${idx}" data-val="${sw.hex}" style="background:${sw.hex};" title="${sw.name}"></button>`).join('')}
+                      <label class="sk-color-custom-pill" style="width:16px;height:16px;" title="自定义染色">
+                        <input type="color" data-skn-ic-custom="${idx}" value="${escAttr(curHex)}" />
+                      </label>
+                      <button type="button" class="sk-stack-mode-btn ${isOrig ? 'is-act' : ''}" data-skn-ic-col="${idx}" data-val="original">原色</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('') : `<div class="text-muted" style="font-size:11.5px;text-align:center;padding:12px;border:1px dashed rgba(167,139,250,0.22);border-radius:8px;">点上方「＋ 图库选取 / 新建 SVG」从当前文章图库引用图标，添加后即可改名并自由染色</div>`}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('skn-n-title').oninput = (e) => { node.title = e.target.value; markSkillDirty(); sknRenderWorld(); sknRenderLiveBar(); };
+      const nDescEl = document.getElementById('skn-n-desc');
+      if (nDescEl) {
+        nDescEl.oninput = (e) => {
+          node.desc = e.target.value;
+          node.items = sknDescToItems(node.desc, node.items || []);
+          markSkillDirty();
+          sknRenderWorld();
+        };
+      }
+      const unp = document.getElementById('skn-n-unparent'); if (unp) unp.onclick = () => sknUnparentSelectedNodes();
+      const pko = document.getElementById('skn-n-packone'); if (pko) pko.onclick = () => sknPackSelectedIntoFrame();
+      document.getElementById('skn-n-pick-icon').onclick = () => {
+        skSelectedSegId = node.id;
+        skPickerSegId = node.id;
+        skPickerMode = 'article';
+        skPickerSearch = '';
+        renderSkillAssetPicker();
+      };
+      scroll.querySelectorAll('[data-skn-ic-lbl]').forEach((inp) => {
+        inp.oninput = () => {
+          const idx = Number(inp.dataset.sknIcLbl);
+          if (node.stack[idx]) { node.stack[idx].label = inp.value; markSkillDirty(); sknRenderWorld(); }
+        };
+      });
+      scroll.querySelectorAll('[data-skn-ic-col]').forEach((b) => {
+        b.onclick = () => {
+          const idx = Number(b.dataset.sknIcCol);
+          if (node.stack[idx]) { node.stack[idx].color = b.dataset.val; markSkillDirty(); sknSfx.tick(); sknRefreshCanvasAll(); }
+        };
+      });
+      scroll.querySelectorAll('[data-skn-ic-custom]').forEach((inp) => {
+        inp.oninput = () => {
+          const idx = Number(inp.dataset.sknIcCustom);
+          if (node.stack[idx]) { node.stack[idx].color = inp.value; markSkillDirty(); sknRefreshCanvasAll(); }
+        };
+      });
+      scroll.querySelectorAll('[data-skn-ic-mv]').forEach((b) => {
+        b.onclick = () => {
+          const idx = Number(b.dataset.sknIcMv), t = idx + Number(b.dataset.dir);
+          if (t < 0 || t >= node.stack.length) return;
+          [node.stack[idx], node.stack[t]] = [node.stack[t], node.stack[idx]];
+          markSkillDirty(); sknRefreshCanvasAll();
+        };
+      });
+      scroll.querySelectorAll('[data-skn-ic-del]').forEach((b) => {
+        b.onclick = () => {
+          node.stack.splice(Number(b.dataset.sknIcDel), 1);
+          markSkillDirty(); sknSfx.cut(); sknRefreshCanvasAll();
         };
       });
       return;
     }
 
-    /* ----- TAB 3: Current Article Image Library ----- */
+    headTitle.textContent = '🌐 能力图谱 & 卡片设置 (N)';
+    scroll.innerHTML = `
+      <div style="font-size:11px;color:#7dd3fc;padding:7px 9px;border-radius:8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);">
+        未选中节点时，此处管理「${escHtml(sk.name)}」图谱与整张组件卡片；点选任意节点或分组框即自动切换。
+      </div>
+      <div class="prop-group">
+        <label class="prop-label">当前能力图谱名称</label>
+        <input id="skn-n-skname" type="text" class="field-input" value="${escAttr(sk.name || '')}" />
+      </div>
+      <div class="prop-group">
+        <label class="prop-label">进度条右侧段位文字</label>
+        <input id="skn-n-sklbl" type="text" class="field-input" value="${escAttr(sk.label || '')}" placeholder="如：主力进化中 / 小有所成" />
+      </div>
+      <div class="prop-group">
+        <label class="prop-label">能力主题色</label>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${SKILL_COLOR_PRESETS.map((cp) => `<button type="button" class="sk-swatch ${sk.color.toLowerCase() === cp.hex ? 'is-act' : ''}" data-skn-skcol="${cp.hex}" style="background:${cp.hex};" title="${cp.name}"></button>`).join('')}
+          <label class="sk-color-custom-pill" title="自定义颜色">
+            <input type="color" id="skn-n-skcol-custom" value="${escAttr(sk.color || '#8b5cf6')}" />
+          </label>
+        </div>
+      </div>
+      ${skillDraft.skills.length > 1 ? `<button type="button" id="skn-n-skdel" class="glass-btn text-rose" style="justify-content:center;">🗑 删除「${escHtml(sk.name)}」能力图谱</button>` : ''}
+      <div style="border-top:1px solid rgba(167,139,250,0.18);padding-top:10px;display:flex;flex-direction:column;gap:10px;">
+        <div class="prop-group">
+          <label class="prop-label">组件总标题 (title)</label>
+          <input id="skn-n-doctitle" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">HUD 角标 (badge)</label>
+          <input id="skn-n-docbadge" type="text" class="field-input mono" value="${escAttr(skillDraft.badge || '')}" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">副标题说明（可换行）</label>
+          <textarea id="skn-n-docsub" rows="4" class="field-textarea">${escHtml(skillDraft.subtitle || '')}</textarea>
+        </div>
+      </div>
+    `;
+    document.getElementById('skn-n-skname').oninput = (e) => { sk.name = e.target.value; markSkillDirty(); sknRenderSkillTabs(); sknRenderLiveBar(); };
+    document.getElementById('skn-n-sklbl').oninput = (e) => { sk.label = e.target.value; markSkillDirty(); };
+    scroll.querySelectorAll('[data-skn-skcol]').forEach((b) => {
+      b.onclick = () => { sk.color = b.dataset.sknSkcol; markSkillDirty(); sknSfx.tick(); sknRefreshCanvasAll(); };
+    });
+    document.getElementById('skn-n-skcol-custom').oninput = (e) => { sk.color = e.target.value; markSkillDirty(); sknRefreshCanvasAll(); };
+    const delSk = document.getElementById('skn-n-skdel');
+    if (delSk) delSk.onclick = () => {
+      openConfirmModal('删除该能力图谱？', `确定要删除「${sk.name}」及其所有节点吗？`, () => {
+        skillDraft.skills = skillDraft.skills.filter((s) => s.id !== sk.id);
+        skillSelectedId = skillDraft.skills[0]?.id || null;
+        sknSelectedNodes.clear();
+        sknSelectedFrames.clear();
+        markSkillDirty();
+        sknSfx.cut();
+        sknRefreshCanvasAll();
+      });
+    };
+    document.getElementById('skn-n-doctitle').oninput = (e) => { skillDraft.title = e.target.value; markSkillDirty(); };
+    document.getElementById('skn-n-docbadge').oninput = (e) => { skillDraft.badge = e.target.value; markSkillDirty(); };
+    document.getElementById('skn-n-docsub').oninput = (e) => { skillDraft.subtitle = e.target.value; markSkillDirty(); };
+  }
+
+  function sknRefreshCanvasAll() {
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+    sknPruneOrphanSubLinks(sk);
+    sknApplyTransform();
+    sknRenderSkillTabs();
+    sknRenderLiveBar();
+    sknRenderWorld();
+    sknRenderNPanel();
+    sknUpdateDockVisibility();
+  }
+
+  function sknStartGrab() {
+    const sk = sknGetActiveSkill();
+    if (!sk || (!sknSelectedNodes.size && !sknSelectedFrames.size)) {
+      showToast('请先选中节点或分组框，再按 G 移动');
+      return;
+    }
+    const moveFrames = (sk.frames || []).filter((f) => sknSelectedFrames.has(f.id)).map((f) => ({ f, ox: f.x, oy: f.y }));
+    const nodeSet = new Set();
+    moveFrames.forEach(({ f }) => sknGetFrameChildren(sk, f.id).forEach((n) => nodeSet.add(n)));
+    sk.segments.forEach((n) => { if (sknSelectedNodes.has(n.id)) nodeSet.add(n); });
+    const moveNodes = Array.from(nodeSet).map((n) => ({ n, ox: n.x, oy: n.y }));
+
+    sknGrabState = { startX: sknMouseClient.x, startY: sknMouseClient.y, nodes: moveNodes, frames: moveFrames };
+    const vp = document.getElementById('skn-viewport');
+    if (vp) vp.classList.add('is-grabbing');
+    const ind = document.getElementById('skn-mode-ind');
+    if (ind) ind.textContent = 'GRAB · 左键/Enter 放下 · 右键/Esc 取消';
+  }
+
+  function sknEndGrab(confirm) {
+    if (!sknGrabState) return;
+    const sk = sknGetActiveSkill();
+    const worldEl = document.getElementById('skn-world');
+    if (!confirm) {
+      sknGrabState.frames.forEach(({ f, ox, oy }) => { f.x = ox; f.y = oy; });
+      sknGrabState.nodes.forEach(({ n, ox, oy }) => { n.x = ox; n.y = oy; });
+      sknRenderWorld();
+      sknSfx.cut();
+    } else if (sk && worldEl) {
+      const hasUngrouped = sknGrabState.nodes.some(({ n }) => !n.frameId);
+      if (hasUngrouped && sknGrabState.frames.length === 0) {
+        let dropFr = null;
+        worldEl.querySelectorAll('.skn-frame').forEach((fDom) => {
+          const r = fDom.getBoundingClientRect();
+          if (sknMouseClient.x >= r.left && sknMouseClient.x <= r.right && sknMouseClient.y >= r.top && sknMouseClient.y <= r.bottom) {
+            dropFr = (sk.frames || []).find((f) => f.id === fDom.dataset.fid);
+          }
+          fDom.classList.remove('is-drop-join');
+        });
+        if (dropFr) {
+          sknGrabState.nodes.forEach(({ n }) => { if (!n.frameId) n.frameId = dropFr.id; });
+          sknSfx.link();
+          showToast(`已加入分组「${dropFr.title}」`);
+          sknRefreshCanvasAll();
+        } else sknSfx.tick();
+      } else sknSfx.tick();
+    }
+    sknGrabState = null;
+    const vp = document.getElementById('skn-viewport');
+    if (vp) vp.classList.remove('is-grabbing');
+    const ind = document.getElementById('skn-mode-ind');
+    if (ind) ind.textContent = 'READY';
+  }
+
+  function sknPackSelectedIntoFrame() {
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+    if (!Array.isArray(sk.frames)) sk.frames = [];
+    const selNodes = sk.segments.filter((n) => sknSelectedNodes.has(n.id));
+    const wp = sknScreenToWorld(sknMouseClient.x, sknMouseClient.y);
+    const fr = { id: smUid('fr'), title: '新分组框', rgb: '139, 92, 246', x: wp.x - 130, y: wp.y - 64, w: 260, h: 126 };
+    sk.frames.push(fr);
+    selNodes.forEach((n) => { n.frameId = fr.id; });
+    sknSelectedNodes.clear();
+    sknSelectedFrames = new Set([fr.id]);
+    sknSfx.link();
+    showToast(selNodes.length ? `已将 ${selNodes.length} 个节点加入新分组框` : '已创建空分组框，将节点拖入即可自动贴合');
+    sknRefreshCanvasAll();
+  }
+
+  function sknUnparentSelectedNodes() {
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+    let count = 0;
+    sk.segments.forEach((n) => {
+      if (sknSelectedNodes.has(n.id) && n.frameId) { n.frameId = null; count++; }
+    });
+    if (count > 0) {
+      sknSfx.cut();
+      showToast(`Alt+P · ${count} 个节点已脱离分组框，原框已自动回缩`);
+      sknRefreshCanvasAll();
+    } else {
+      showToast('当前选中的节点不在任何分组框内');
+    }
+  }
+
+  function sknDissolveFrame(frId) {
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+    sk.segments.forEach((n) => { if (n.frameId === frId) n.frameId = null; });
+    sk.frames = (sk.frames || []).filter((f) => f.id !== frId);
+    sknSelectedFrames.delete(frId);
+    sknSfx.cut();
+    showToast('已解散分组框（组内节点已全部保留）');
+    sknRefreshCanvasAll();
+  }
+
+  function sknBeginInlineRenameNode(node) {
+    const worldEl = document.getElementById('skn-world');
+    const lbl = worldEl?.querySelector(`[data-skn-titlelbl="${node.id}"]`);
+    if (!lbl) return;
+    const inp = document.createElement('input');
+    inp.className = 'skn-title-in';
+    inp.value = node.title || '';
+    lbl.replaceWith(inp);
+    inp.focus(); inp.select();
+    const commit = () => {
+      node.title = inp.value.trim() || (node.locked ? '未命名目标' : '未命名节点');
+      markSkillDirty();
+      sknRefreshCanvasAll();
+    };
+    inp.onblur = commit;
+    inp.onkeydown = (ke) => {
+      if (ke.key === 'Enter') { ke.preventDefault(); inp.blur(); }
+      if (ke.key === 'Escape') { ke.preventDefault(); inp.value = node.title || ''; inp.blur(); }
+    };
+  }
+
+  function sknBeginInlineRenameFrame(fr) {
+    const worldEl = document.getElementById('skn-world');
+    const lbl = worldEl?.querySelector(`[data-skn-frtitle="${fr.id}"]`);
+    if (!lbl) return;
+    const inp = document.createElement('input');
+    inp.className = 'skn-frame-title-in';
+    inp.value = fr.title || '';
+    lbl.replaceWith(inp);
+    inp.focus(); inp.select();
+    const commit = () => {
+      fr.title = inp.value.trim() || '未命名分组';
+      sknRefreshCanvasAll();
+    };
+    inp.onblur = commit;
+    inp.onkeydown = (ke) => {
+      if (ke.key === 'Enter') { ke.preventDefault(); inp.blur(); }
+      if (ke.key === 'Escape') { ke.preventDefault(); inp.value = fr.title || ''; inp.blur(); }
+    };
+  }
+
+  function sknBeginInlineRenameActive() {
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+    if (sknSelectedNodes.size > 0) {
+      const n = sk.segments.find((x) => sknSelectedNodes.has(x.id));
+      if (n) { sknBeginInlineRenameNode(n); return; }
+    }
+    if (sknSelectedFrames.size > 0) {
+      const f = (sk.frames || []).find((x) => sknSelectedFrames.has(x.id));
+      if (f) sknBeginInlineRenameFrame(f);
+    }
+  }
+
+  function sknSpawnPairedOppositeNode(sourceNode, customPos = null, fxX = null, fxY = null, enterGrab = false) {
+    const sk = sknGetActiveSkill();
+    if (!sk || !sourceNode) return;
+    if (sourceNode.locked && sknHasAnyParentLink(sk, sourceNode)) {
+      sknSfx.err();
+      showToast('该未完成节点已绑定到一个已完成节点');
+      return;
+    }
+    const makeLocked = !sourceNode.locked;
+    const sib = makeLocked ? sk.segments.filter((n) => n.locked && n.bindTo === sourceNode.id).length : 0;
+    const baseTitle = (sourceNode.title || '新节点').replace(/\s*[·\-]\s*(进阶|目标|待解锁)$/, '').trim() || '新节点';
+    const id = smUid('seg');
+    const pos = customPos || {
+      x: makeLocked ? sourceNode.x + 594 : sourceNode.x - 594,
+      y: sourceNode.y + sib * 240,
+    };
+    const initItems = [{ id: smUid('si'), text: makeLocked ? '待解锁细分项' : '已掌握基础项' }];
+    const newNode = {
+      id,
+      locked: makeLocked,
+      delta: makeLocked ? 10 : 0,
+      bindTo: makeLocked ? sourceNode.id : '',
+      tag: makeLocked ? '待解锁' : '',
+      x: pos.x,
+      y: pos.y,
+      folded: false,
+      frameId: sourceNode.frameId || null,
+      title: makeLocked ? `${baseTitle} · 进阶` : baseTitle,
+      desc: `· ${initItems[0].text}`,
+      items: initItems,
+      color: '',
+      stack: JSON.parse(JSON.stringify(sourceNode.stack || [])),
+    };
+    if (!makeLocked) sourceNode.bindTo = id;
+    sk.segments.push(newNode);
+    sknSelectedFrames.clear();
+    sknSelectedNodes = new Set([id]);
+    skSelectedSegId = id;
+    markSkillDirty();
+    sknSfx.link();
+    if (fxX != null && fxY != null) sknSpark(fxX, fxY, makeLocked ? '#38bdf8' : sk.color, 16);
+    showToast(makeLocked ? `已生成并连接未完成节点「${newNode.title}」` : `已生成并连接 0% 已完成节点「${newNode.title}」`);
+    sknRefreshCanvasAll();
+    if (enterGrab) sknStartGrab();
+  }
+
+  function sknConnectSelectedNodes() {
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+    const sel = sk.segments.filter((n) => sknSelectedNodes.has(n.id));
+    const eNode = sel.find((n) => !n.locked);
+    const lNode = sel.find((n) => n.locked);
+    if (!eNode || !lNode) {
+      sknSfx.err();
+      showToast('请先 Shift+点击 选中 1 个已完成节点和 1 个未完成节点，再按 F 连接');
+      return;
+    }
+    lNode.bindTo = eNode.id;
+    markSkillDirty();
+    sknSfx.link();
+    showToast(`已连接：${eNode.title} ↔ ${lNode.title}`);
+    sknRefreshCanvasAll();
+  }
+
+  function sknDuplicateSelected() {
+    const sk = sknGetActiveSkill();
+    if (!sk || !sknSelectedNodes.size) return;
+    const freshNodes = new Set();
+    sk.segments.filter((n) => sknSelectedNodes.has(n.id)).forEach((n) => {
+      const c = JSON.parse(JSON.stringify(n));
+      c.id = smUid('seg');
+      c.x = (Number(c.x) || 0) + 36;
+      c.y = (Number(c.y) || 0) + 36;
+      if (c.locked) c.bindTo = '';
+      c.items = (c.items || []).map((it) => ({ id: smUid('si'), text: it.text }));
+      sk.segments.push(c);
+      freshNodes.add(c.id);
+    });
+    sknSelectedFrames.clear();
+    sknSelectedNodes = freshNodes;
+    skSelectedSegId = Array.from(freshNodes)[0] || null;
+    markSkillDirty();
+    sknSfx.tick();
+    sknRefreshCanvasAll();
+    sknStartGrab();
+  }
+
+  function sknDeleteSelected() {
+    const sk = sknGetActiveSkill();
+    if (!sk || (!sknSelectedNodes.size && !sknSelectedFrames.size)) return;
+    const delN = new Set(sknSelectedNodes);
+    const delF = new Set(sknSelectedFrames);
+    if (delN.size) {
+      sk.segments = sk.segments.filter((n) => !delN.has(n.id));
+      sk.segments.forEach((n) => { if (n.bindTo && delN.has(n.bindTo)) n.bindTo = ''; });
+      markSkillDirty();
+    }
+    if (delF.size) {
+      sk.segments.forEach((n) => { if (n.frameId && delF.has(n.frameId)) n.frameId = null; });
+      sk.frames = (sk.frames || []).filter((f) => !delF.has(f.id));
+    }
+    sknSelectedNodes.clear();
+    sknSelectedFrames.clear();
+    skSelectedSegId = null;
+    sknSfx.cut();
+    if (delF.size && !delN.size) showToast('已解散分组框（框内节点已保留）');
+    sknRefreshCanvasAll();
+  }
+
+  function sknOpenAddMenu(clientX, clientY) {
+    const root = document.getElementById('skn-root');
+    const menu = document.getElementById('skn-add-menu');
+    if (!root || !menu) return;
+    const rr = root.getBoundingClientRect();
+    const x = Math.max(10, Math.min(rr.width - 240, clientX - rr.left));
+    const y = Math.max(92, Math.min(rr.height - 190, clientY - rr.top));
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+    menu.classList.add('is-open');
+  }
+
+  function sknCloseAddMenu() {
+    const menu = document.getElementById('skn-add-menu');
+    if (menu) menu.classList.remove('is-open');
+  }
+
+  function sknStartMarqueeOrSelectFrame(e, clickedFrame) {
+    const root = document.getElementById('skn-root');
+    const overlay = document.getElementById('skn-overlay-svg');
+    const worldEl = document.getElementById('skn-world');
+    if (!root || !overlay || !worldEl) return;
+    const rr = root.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('fill', 'rgba(167,139,250,0.12)');
+    rect.setAttribute('stroke', '#c084fc');
+    rect.setAttribute('stroke-width', '1.5');
+    rect.setAttribute('stroke-dasharray', '4 4');
+    let moved = false;
+
+    const onMove = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 6) {
+        moved = true;
+        overlay.appendChild(rect);
+      }
+      if (!moved) return;
+      rect.setAttribute('x', Math.min(sx, ev.clientX) - rr.left);
+      rect.setAttribute('y', Math.min(sy, ev.clientY) - rr.top);
+      rect.setAttribute('width', Math.abs(ev.clientX - sx));
+      rect.setAttribute('height', Math.abs(ev.clientY - sy));
+    };
+    const onUp = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      rect.remove();
+      if (!moved) {
+        if (clickedFrame) {
+          if (!ev.shiftKey) { sknSelectedNodes.clear(); sknSelectedFrames = new Set([clickedFrame.id]); }
+          else {
+            if (sknSelectedFrames.has(clickedFrame.id)) sknSelectedFrames.delete(clickedFrame.id);
+            else sknSelectedFrames.add(clickedFrame.id);
+          }
+        } else if (!ev.shiftKey) {
+          sknSelectedNodes.clear();
+          sknSelectedFrames.clear();
+        }
+      } else {
+        const bx1 = Math.min(sx, ev.clientX), by1 = Math.min(sy, ev.clientY);
+        const bx2 = Math.max(sx, ev.clientX), by2 = Math.max(sy, ev.clientY);
+        if (!ev.shiftKey) { sknSelectedNodes.clear(); sknSelectedFrames.clear(); }
+        worldEl.querySelectorAll('.skn-node').forEach((nEl) => {
+          const r = nEl.getBoundingClientRect();
+          if (r.right >= bx1 && r.left <= bx2 && r.bottom >= by1 && r.top <= by2) {
+            sknSelectedNodes.add(nEl.dataset.nid);
+          }
+        });
+      }
+      skSelectedSegId = Array.from(sknSelectedNodes)[0] || null;
+      sknRefreshCanvasAll();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  function sknSegIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) => (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+    return ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+           ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy);
+  }
+  function sknBezPt(t, p0, c1, c2, p3) {
+    const u = 1 - t;
+    return u * u * u * p0 + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * p3;
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    if (!sknGrabState) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.button === 0) sknEndGrab(true);
+    else if (e.button === 2) sknEndGrab(false);
+  }, { capture: true });
+
+  window.addEventListener('pointermove', (e) => {
+    sknMouseClient.x = e.clientX;
+    sknMouseClient.y = e.clientY;
+    if (!sknGrabState) return;
+    const sk = sknGetActiveSkill();
+    const worldEl = document.getElementById('skn-world');
+    if (!sk || !worldEl) return;
+    const dx = (e.clientX - sknGrabState.startX) / sk.zoom;
+    const dy = (e.clientY - sknGrabState.startY) / sk.zoom;
+    sknGrabState.frames.forEach(({ f, ox, oy }) => { f.x = ox + dx; f.y = oy + dy; });
+    sknGrabState.nodes.forEach(({ n, ox, oy }) => {
+      n.x = ox + dx; n.y = oy + dy;
+      const dom = worldEl.querySelector(`.skn-node[data-nid="${n.id}"]`);
+      if (dom) { dom.style.left = `${n.x}px`; dom.style.top = `${n.y}px`; }
+    });
+    sknSyncAllFrameBounds(sk);
+    sknDrawAllWires();
+
+    if (sknGrabState.frames.length === 0 && sknGrabState.nodes.some(({ n }) => !n.frameId)) {
+      worldEl.querySelectorAll('.skn-frame').forEach((fDom) => {
+        const r = fDom.getBoundingClientRect();
+        fDom.classList.toggle('is-drop-join', e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+      });
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!sknIsCanvasActive()) return;
+    if (sknGrabState) {
+      if (e.key === 'Enter') { e.preventDefault(); sknEndGrab(true); return; }
+      return;
+    }
+    if (sknIsTyping()) return;
+    if (e.code === 'Space') {
+      sknSpaceDown = true;
+      const vp = document.getElementById('skn-viewport');
+      if (vp) vp.classList.add('is-space-ready');
+      e.preventDefault();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    const sk = sknGetActiveSkill();
+    if (!sk) return;
+
+    if (e.key === 'F2') { e.preventDefault(); sknBeginInlineRenameActive(); return; }
+    if (e.altKey && k === 'p') { e.preventDefault(); sknUnparentSelectedNodes(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === 'j') { e.preventDefault(); sknPackSelectedIntoFrame(); return; }
+    if (e.shiftKey && k === 'a') { e.preventDefault(); sknOpenAddMenu(sknMouseClient.x, sknMouseClient.y); return; }
+    if (e.shiftKey && k === 'd') { e.preventDefault(); sknDuplicateSelected(); return; }
+    if (k === 'e' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      const src = sk.segments.find((n) => sknSelectedNodes.has(n.id));
+      if (src) sknSpawnPairedOppositeNode(src, null, sknMouseClient.x, sknMouseClient.y, true);
+      else showToast('请先选中一个节点，再按 E 生成对应的反向节点');
+      return;
+    }
+    if (k === 'g' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); sknStartGrab(); return; }
+    if ((k === 'x' && !e.ctrlKey && !e.metaKey) || e.key === 'Delete') { e.preventDefault(); sknDeleteSelected(); return; }
+    if (k === 'f' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); sknConnectSelectedNodes(); return; }
+    if (k === 'h' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      sk.segments.filter((n) => sknSelectedNodes.has(n.id)).forEach((n) => { n.folded = !n.folded; });
+      sknSfx.tick();
+      sknRenderWorld();
+      return;
+    }
+    if (k === 'n' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      sknNOpen = !sknNOpen;
+      sknRenderNPanel();
+      return;
+    }
+    if (k === 'a' && e.altKey) { e.preventDefault(); sknSelectedNodes.clear(); sknSelectedFrames.clear(); sknRefreshCanvasAll(); return; }
+    if (k === 'a' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); sknSelectedNodes = new Set(sk.segments.map((n) => n.id)); sknRefreshCanvasAll(); return; }
+    if (e.key === 'Home') { e.preventDefault(); sknFrameAll(false); return; }
+    if (e.key === '.') { e.preventDefault(); sknFrameAll(true); return; }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      sknSpaceDown = false;
+      const vp = document.getElementById('skn-viewport');
+      if (vp) vp.classList.remove('is-space-ready');
+    }
+  });
+
+  function renderSkillModalBody(preserveScroll = false) {
+    const wrap = document.getElementById('skill-modal-body');
+    if (!wrap || !skillDraft) return;
+
+    document.querySelectorAll('[data-sk-mtab]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.skMtab === skillModalTab);
+    });
+
+    if (skillModalTab === 'preview') {
+      (skillDraft.skills || []).forEach((sk) => (sk.segments || []).forEach(sknSyncSegDescFromItems));
+      wrap.innerHTML = `
+        <div class="skn-preview-tab">
+          <div class="skn-preview-inner">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div style="font-size:13.5px;font-weight:700;color:#fff;">✨ 1:1 实际博客展示预览（全部能力维度实时汇总）</div>
+                <div class="text-muted" style="font-size:11.5px;margin-top:2px;">悬停任意能力行的分段查看流光连线桥、反向高亮、· 介绍条目与染色图标；点击段位可固定弹窗</div>
+              </div>
+              <button type="button" id="skn-back-canvas" class="btn-primary-glow">← 返回节点画布继续编辑</button>
+            </div>
+            <div id="skn-preview-host"></div>
+          </div>
+        </div>
+      `;
+      const host = document.getElementById('skn-preview-host');
+      const cardEl = createSkillMatrixBlock(JSON.parse(JSON.stringify(skillDraft)));
+      const badge = cardEl.querySelector('.embed-badge');
+      if (badge) badge.remove();
+      host.appendChild(cardEl);
+      document.getElementById('skn-back-canvas').onclick = () => {
+        hideStudioSkillTooltip(true);
+        skillModalTab = 'skills';
+        renderSkillModalBody(false);
+        requestAnimationFrame(() => sknEnsureLayoutAndFrame());
+      };
+      return;
+    }
+
     if (skillModalTab === 'assets') {
       const doc = getDoc();
       const articleAssets = getArticleSkillAssets(doc);
@@ -3604,7 +5642,7 @@
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;border-radius:12px;background:rgba(255,255,255,0.025);border:1px solid rgba(167,139,250,0.18);">
               <div>
                 <div style="font-size:12.5px;font-weight:600;color:#fff;">当前文章图片库 <span class="mono" style="color:#7dd3fc;">${escHtml(doc?.imgFolder || 'src/content/_Images_About')}</span></div>
-                <div class="text-muted" style="font-size:11px;margin-top:2px;">图库中的所有 SVG / PNG 均可在「能力与分段 → 右侧属性检查器」中引用、修改展示名称并自由染色</div>
+                <div class="text-muted" style="font-size:11px;margin-top:2px;">图库中的所有 SVG / PNG 均可在节点画布中点击「＋ 图标」或按 N 面板引用、改名与自由染色</div>
               </div>
               <label class="btn-accent-cyan" style="cursor:pointer;">
                 <span>⬆ 上传 SVG / PNG 到文章图库</span>
@@ -3647,793 +5685,279 @@
       return;
     }
 
-    /* ----- TAB 1: Pro 3-Column Master-Detail Workbench ----- */
-    if (!skillDraft.skills.some((s) => s.id === skillSelectedId)) {
-      skillSelectedId = skillDraft.skills[0]?.id || null;
-    }
-    const activeSkill = skillDraft.skills.find((s) => s.id === skillSelectedId) || null;
-    if (activeSkill && !activeSkill.segments.some((s) => s.id === skSelectedSegId)) {
-      skSelectedSegId = pickDefaultSegId(activeSkill);
-      const nextSeg = activeSkill.segments.find((s) => s.id === skSelectedSegId);
-      resetConvertDraftForSeg(nextSeg);
-    }
-    const activeSeg = activeSkill ? (activeSkill.segments.find((s) => s.id === skSelectedSegId) || null) : null;
-
-    const leftCardsHtml = skillDraft.skills.map((sk, idx) => {
-      const stats = getSkillStats(sk);
-      const { earned, locked } = getOrderedSkillSegments(sk);
-      const scale = Math.max(100, stats.total);
-      const rgb = smHexToRgb(sk.color);
-      const isSel = sk.id === skillSelectedId;
-
-      return `
-        <div class="sk-list-card ${isSel ? 'is-sel' : ''}" data-sk-select="${escAttr(sk.id)}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
-            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-              <span class="sm-studio-dot" style="background:${escAttr(sk.color)};box-shadow:0 0 8px ${escAttr(sk.color)};"></span>
-              <span data-sk-left-name class="truncate" style="font-size:12px;font-weight:600;color:#fff;">${escHtml(sk.name)}</span>
-            </div>
-            <span class="sk-nav-actions">
-              <button data-sk-move="${escAttr(sk.id)}" data-dir="-1" type="button" class="glass-btn xs" style="padding:1px 4px;" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
-              <button data-sk-move="${escAttr(sk.id)}" data-dir="1" type="button" class="glass-btn xs" style="padding:1px 4px;" ${idx === skillDraft.skills.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-              <button data-sk-del="${escAttr(sk.id)}" type="button" class="glass-btn xs text-rose" style="padding:1px 4px;" title="删除能力">✕</button>
-            </span>
-          </div>
-          <div class="sk-mini-bar">
-            ${(() => {
-              const visEarned = earned.filter((seg) => (Number(seg.delta) || 0) > 0);
-              const visLocked = locked.filter((seg) => (Number(seg.delta) || 0) > 0);
-              return [
-                ...visEarned.map((seg, sIdx) => {
-                  const w = (seg.delta / scale) * 100;
-                  const op = (0.62 + (sIdx / Math.max(1, visEarned.length)) * 0.38).toFixed(2);
-                  return `<span class="sk-mini-seg" style="width:${w}%;background:${escAttr(seg.color || sk.color)};opacity:${op};"></span>`;
-                }),
-                ...visLocked.map((seg) => {
-                  const w = (seg.delta / scale) * 100;
-                  return `<span class="sk-mini-seg sk-mini-seg--locked" style="width:${w}%;--seg-rgb:${rgb.r}, ${rgb.g}, ${rgb.b};"></span>`;
-                }),
-              ].join('');
-            })()}
-          </div>
-          <div class="mono" style="margin-top:5px;display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10px;color:rgba(196,181,253,0.56);">
-            <span data-sk-pct class="truncate" style="color:${escAttr(sk.color)};font-family:inherit;font-weight:500;">${escHtml((sk.label || '').trim() || `${stats.earnedTotal}%`)}</span>
-            <span style="flex-shrink:0;"><span data-sk-left-earned>${stats.earnedTotal}%</span> / <span data-sk-left-locked>${stats.lockedTotal}%</span></span>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    const renderSkRowMiniStack = (seg) => {
-      const stack = (seg.stack || []).map(normalizeStackItem).filter(Boolean);
-      if (!stack.length) return '';
-      return `
-        <span class="sk-row-mini-stack" data-sk-row-stack="${escAttr(seg.id)}">
-          ${stack.slice(0, 3).map((it) => `<span class="sk-row-mini-box" title="${escAttr(it.label || it.src)}">${renderStudioTintedIconHtml(it.src, it.color, 'sk-row-mini-mask', 'sk-row-mini-img', it.label)}</span>`).join('')}
-          ${stack.length > 3 ? `<span class="mono" style="font-size:9.5px;color:rgba(196,181,253,0.6);">+${stack.length - 3}</span>` : ''}
-        </span>
-      `;
-    };
-
-    let stageHtml = '<div class="text-muted" style="text-align:center;padding:64px 0;">请在左侧选择或新增一项能力</div>';
-
-    if (activeSkill) {
-      const stats = getSkillStats(activeSkill);
-      const { earned, locked } = getOrderedSkillSegments(activeSkill);
-
-      const topBarHtml = `
-        <div class="sk-skill-topbar">
-          <div class="sk-skill-topbar-row">
-            <div class="sk-identity-inline">
-              <span class="sm-studio-dot" style="background:${escAttr(activeSkill.color)};box-shadow:0 0 10px ${escAttr(activeSkill.color)};"></span>
-              <input data-sk-field="name" type="text" class="sk-inline-input sk-inline-input--name" value="${escAttr(activeSkill.name)}" placeholder="能力名称" title="能力名称" />
-              <input data-sk-field="label" type="text" class="sk-inline-input sk-inline-input--label" value="${escAttr(activeSkill.label || '')}" placeholder="右侧评价(如小有所成)" title="进度条右侧展示的评价文字" style="color:${escAttr(activeSkill.color)};" />
-              <div class="sk-color-row" title="切换能力主题色">
-                ${SKILL_COLOR_PRESETS.map((c) => `
-                  <button type="button" data-sk-pick-color="${c.hex}" title="${c.name}" class="sk-swatch ${activeSkill.color.toLowerCase() === c.hex ? 'is-act' : ''}" style="background:${c.hex};"></button>
-                `).join('')}
-                <label class="sk-color-custom-pill" title="自定义主题色">
-                  <input data-sk-field="color" type="color" value="${escAttr(activeSkill.color)}" />
-                </label>
-              </div>
-            </div>
-            <span data-sk-active-total class="mono" style="font-size:11px;flex-shrink:0;color:${stats.total > 100 ? '#fbbf24' : 'rgba(196,181,253,0.82)'};">已达成 ${stats.earnedTotal}% · 未达成 ${stats.lockedTotal}% · 共 ${stats.total}%${stats.total > 100 ? ' (超100%)' : ''}</span>
-          </div>
-          <div class="sk-bar-hint-row">
-            <div class="sm-studio-track" data-sm-track data-sk-modal-track>
-              <div class="sm-studio-ticks">
-                <span class="sm-studio-tick" style="left:25%;"></span>
-                <span class="sm-studio-tick" style="left:50%;"></span>
-                <span class="sm-studio-tick" style="left:75%;"></span>
-              </div>
-              <div class="sm-studio-track-inner" data-sk-mini-inner>
-                ${buildStudioSkillSegmentsHtml(activeSkill, 0, 'modal-mini-')}
-              </div>
-            </div>
-            <span class="text-muted hide-sm" style="font-size:10.5px;flex-shrink:0;">点击进度段可直接选中</span>
-          </div>
-        </div>
-      `;
-
-      /* Column 2: Clean Segment Outline List (Zero Accordion Forms!) */
-      const earnedOutlineHtml = earned.map((seg, idx) => {
-        const isSel = seg.id === skSelectedSegId;
-        const boundChildren = locked.filter((l) => l.bindTo === seg.id);
-        return `
-          <div class="sk-seg-nav-row ${isSel ? 'is-sel' : ''}" data-sk-select-seg="${escAttr(seg.id)}">
-            <div class="sk-seg-nav-top">
-              <span data-sk-row-title="${escAttr(seg.id)}" class="truncate" style="font-size:12px;font-weight:600;color:#fff;flex:1;">${escHtml(seg.title || '未命名分段')}</span>
-              <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;flex-shrink:0;background:rgba(139,92,246,0.2);color:${seg.delta > 0 ? escAttr(activeSkill.color) : 'rgba(196,181,253,0.52)'};">+${seg.delta}%</span>
-            </div>
-            <div class="sk-seg-nav-sub">
-              <div style="display:flex;align-items:center;gap:5px;min-width:0;">
-                ${boundChildren.length ? `<span class="mono" style="color:#7dd3fc;">🔗 ${boundChildren.length}</span>` : '<span>已达成</span>'}
-                ${renderSkRowMiniStack(seg)}
-              </div>
-              <span class="sk-nav-actions">
-                <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" style="padding:0 4px;" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
-                <button data-seg-move="${escAttr(seg.id)}" data-dir="1" type="button" class="glass-btn xs" style="padding:0 4px;" ${idx === earned.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-              </span>
-            </div>
-          </div>
-        `;
-      }).join('') || '<div class="text-muted" style="text-align:center;padding:10px 0;font-size:11px;">暂无已达成分段</div>';
-
-      const lockedOutlineHtml = locked.map((seg, idx) => {
-        const isSel = seg.id === skSelectedSegId;
-        const boundParent = earned.find((e) => e.id === seg.bindTo) || null;
-        return `
-          <div class="sk-seg-nav-row is-locked ${isSel ? 'is-sel' : ''}" data-sk-select-seg="${escAttr(seg.id)}">
-            <div class="sk-seg-nav-top">
-              <div style="display:flex;align-items:center;gap:5px;min-width:0;flex:1;">
-                <span data-sk-row-title="${escAttr(seg.id)}" class="truncate" style="font-size:12px;font-weight:600;color:#e2e8f0;">${escHtml(seg.title || '未命名目标')}</span>
-                <span data-sk-row-tag="${escAttr(seg.id)}" style="font-size:10px;padding:0 5px;border-radius:4px;flex-shrink:0;border:1px dashed rgba(196,181,253,0.35);color:rgba(203,213,225,0.8);${seg.tag ? '' : 'display:none;'}">${escHtml(seg.tag || '')}</span>
-              </div>
-              <span data-sk-row-delta="${escAttr(seg.id)}" class="mono" style="font-size:11px;flex-shrink:0;color:rgba(196,181,253,0.76);">~${seg.delta}%</span>
-            </div>
-            <div class="sk-seg-nav-sub">
-              <div style="display:flex;align-items:center;gap:5px;min-width:0;">
-                <span class="truncate">${boundParent ? `↳ ${escHtml(boundParent.title || '已达成')}` : '独立未达成'}</span>
-                ${renderSkRowMiniStack(seg)}
-              </div>
-              <span class="sk-nav-actions">
-                <button data-seg-move="${escAttr(seg.id)}" data-dir="-1" type="button" class="glass-btn xs" style="padding:0 4px;" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
-                <button data-seg-move="${escAttr(seg.id)}" data-dir="1" type="button" class="glass-btn xs" style="padding:0 4px;" ${idx === locked.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-              </span>
-            </div>
-          </div>
-        `;
-      }).join('') || '<div class="text-muted" style="text-align:center;padding:10px 0;font-size:11px;">暂无未达成分段</div>';
-
-      /* Column 3: Spacious Dedicated Segment Inspector */
-      let inspectorHtml = '<div class="text-muted" style="text-align:center;padding:64px 0;">请在中间列表点选任意分段，或点击「+ 新增」创建分段</div>';
-
-      if (activeSeg) {
-        const isLocked = Boolean(activeSeg.locked);
-        const boundParent = isLocked ? (earned.find((e) => e.id === activeSeg.bindTo) || null) : null;
-        const boundChildren = !isLocked ? locked.filter((l) => l.bindTo === activeSeg.id) : [];
-        const stack = (activeSeg.stack || []).map(normalizeStackItem).filter(Boolean);
-
-        const segMax = Math.max(0.5, Number(activeSeg.delta) || 0.5);
-        const curAmt = Math.min(segMax, Math.max(0.5, Number(skConvertAmt) || Math.min(segMax, 5)));
-        const remainAmt = Number((segMax - curAmt).toFixed(1));
-        const gainRatio = (curAmt / segMax) * 100;
-        const remainRatio = Math.max(0, 100 - gainRatio);
-
-        inspectorHtml = `
-          <div class="sk-inspector-inner">
-            <!-- Header -->
-            <div class="sk-insp-header">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="sk-type-pill ${isLocked ? 'sk-type-pill--locked' : 'sk-type-pill--earned'}">
-                  <span class="${isLocked ? 'sk-dot-locked' : 'sk-dot-earned'}"></span>
-                  <span>${isLocked ? '未达成分段' : '已达成分段'}</span>
-                </span>
-                ${!isLocked && boundChildren.length ? `<span class="mono" style="font-size:11px;color:#7dd3fc;">已关联 ${boundChildren.length} 个未达成目标</span>` : ''}
-                ${isLocked && boundParent ? `<span style="font-size:11.5px;color:#7dd3fc;">↳ 绑定至：${escHtml(boundParent.title || '已达成')} (+${boundParent.delta}%)</span>` : ''}
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                ${!isLocked ? `<button data-sk-add-bound-locked="${escAttr(activeSeg.id)}" type="button" class="btn-accent-locked">+ 绑定未达成分段</button>` : ''}
-                <button data-seg-del="${escAttr(activeSeg.id)}" type="button" class="glass-btn xs text-rose">🗑 删除此分段</button>
-              </div>
-            </div>
-
-            <!-- Section 1: Core Fields -->
-            <div class="sk-insp-card">
-              <div class="sk-form-row-title">
-                <div class="prop-group">
-                  <label class="prop-label">短标题（悬浮卡片顶部标题）</label>
-                  <input data-seg-id="${escAttr(activeSeg.id)}" data-seg-field="title" type="text" class="field-input" value="${escAttr(activeSeg.title || '')}" placeholder="输入该阶段的短标题..." />
-                </div>
-                <div class="prop-group">
-                  <label class="prop-label">占比 (%)</label>
-                  <input data-seg-id="${escAttr(activeSeg.id)}" data-seg-field="delta" type="number" min="0" max="100" step="0.5" class="field-input mono" style="text-align:center;" value="${escAttr(activeSeg.delta)}" />
-                </div>
-              </div>
-
-              ${isLocked ? `
-                <div class="prop-grid-2">
-                  <div class="prop-group">
-                    <label class="prop-label">悬浮右上角角标（留空隐藏）</label>
-                    <input data-seg-id="${escAttr(activeSeg.id)}" data-seg-field="tag" type="text" class="field-input" value="${escAttr(activeSeg.tag || '')}" placeholder="如：进阶目标 / 待解锁" />
-                  </div>
-                  <div class="prop-group">
-                    <label class="prop-label">绑定到已达成（0 或 1 个）</label>
-                    <select data-seg-id="${escAttr(activeSeg.id)}" data-seg-field="bindTo" class="field-select">
-                      <option value="" ${!boundParent ? 'selected' : ''}>不绑定（独立未达成）</option>
-                      ${earned.map((e) => `<option value="${escAttr(e.id)}" ${activeSeg.bindTo === e.id ? 'selected' : ''}>${escHtml(e.title || '未命名')} (+${e.delta}%)</option>`).join('')}
-                    </select>
-                  </div>
-                </div>
-              ` : ''}
-
-              <div class="prop-group">
-                <label class="prop-label">详细描述（悬浮卡片正文 · 支持按 Enter 换行）</label>
-                <textarea data-seg-id="${escAttr(activeSeg.id)}" data-seg-field="desc" rows="4" class="field-textarea sk-desc-ta" placeholder="${isLocked ? '写下该阶段的达成标准或目标内容...' : '输入成长记录、作品实践或掌握详情...'}">${escHtml(activeSeg.desc || '')}</textarea>
-              </div>
-            </div>
-
-            <!-- Section 2 (Locked Only): Always-Ready Tactile Drag Conversion -->
-            ${isLocked && Number(activeSeg.delta) > 0 ? `
-              <div class="sk-insp-card sk-insp-card--convert">
-                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-                  <span style="font-size:12px;font-weight:600;color:#6ee7b7;">
-                    ⚡ 拖动滑杆将未达成转化为已达成 → ${boundParent ? `合入「${escHtml(boundParent.title || '已达成')}」` : '选择或新建已达成'}
-                  </span>
-                  <button data-sk-confirm-convert="${escAttr(activeSeg.id)}" type="button" class="btn-convert-confirm">✓ 确认转化</button>
-                </div>
-
-                ${!boundParent ? `
-                  <select data-sk-convert-target class="field-select">
-                    <option value="__new__" ${skConvertTarget === '__new__' ? 'selected' : ''}>✨ 自动新建同名「已达成」并绑定剩余未达成</option>
-                    ${earned.map((e) => `<option value="${escAttr(e.id)}" ${skConvertTarget === e.id ? 'selected' : ''}>合入已有：${escHtml(e.title || '未命名')} (+${e.delta}%)</option>`).join('')}
-                  </select>
-                ` : ''}
-
-                <div class="sk-cv-visual-bar">
-                  <div data-sk-cv-gain class="sk-cv-gain" style="width:${gainRatio}%;"></div>
-                  <div data-sk-cv-rem class="sk-cv-remain" style="width:${remainRatio}%;${remainRatio <= 0.1 ? 'display:none;' : ''}"></div>
-                </div>
-
-                <div class="sk-cv-slider-row">
-                  <input data-sk-cv-slider type="range" class="sk-cv-range" min="0.5" max="${segMax}" step="0.5" value="${curAmt}" />
-                  <button data-sk-cv-max="${segMax}" type="button" class="glass-btn xs">拉满</button>
-                </div>
-
-                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;">
-                  <div class="mono" style="display:flex;align-items:center;gap:12px;">
-                    <span style="color:#6ee7b7;">本次转化 <strong data-sk-cv-amt>+${curAmt}%</strong></span>
-                    <span style="color:rgba(196,181,253,0.72);" data-sk-cv-rem-txt>${remainAmt <= 0 ? '✨ 该项将全部达成' : `剩余未达成 ${remainAmt}%`}</span>
-                  </div>
-                  ${boundParent ? `<span class="mono" style="color:rgba(203,213,225,0.85);" data-sk-cv-parent-txt>${boundParent.delta}% → ${Number((boundParent.delta + curAmt).toFixed(1))}%</span>` : ''}
-                </div>
-              </div>
-            ` : ''}
-
-            <!-- Section 3: Spacious Bottom Tech-Stack Icons Editor -->
-            <div class="sk-insp-card">
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-                <div>
-                  <div style="font-size:12px;font-weight:600;color:#f3e8ff;">🧩 悬浮底部图标 (${stack.length})</div>
-                  <div class="text-muted" style="font-size:11px;margin-top:2px;">可自由修改显示名称（留空则仅显示纯图标），点击色点或取色器给纯白 SVG / PNG 染色</div>
-                </div>
-                <button type="button" data-sk-open-picker="${escAttr(activeSeg.id)}" class="btn-accent-cyan">+ 从文章图库选取 / 新建 SVG</button>
-              </div>
-
-              ${stack.length ? `
-                <div class="sk-icon-list">
-                  ${stack.map((item, sIdx) => {
-                    const isOrig = (item.color || '#ffffff').toLowerCase() === 'original';
-                    const pickerVal = /^#[0-9a-f]{6}$/i.test(item.color || '') ? item.color : '#ffffff';
-                    const fname = String(item.src || '').split('/').pop() || item.src;
-                    return `
-                      <div class="sk-icon-row">
-                        <span class="sk-icon-row-thumb" data-sk-chip-thumb="${escAttr(activeSeg.id)}:${sIdx}">
-                          ${renderStudioTintedIconHtml(item.src, item.color, 'sk-stack-thumb-mask', 'sk-stack-thumb-img', item.label)}
-                        </span>
-                        <div class="sk-icon-row-name">
-                          <input
-                            type="text"
-                            class="field-input"
-                            style="padding:4px 8px;font-size:12px;"
-                            data-sk-stack-label="${escAttr(activeSeg.id)}"
-                            data-sk-stack-idx="${sIdx}"
-                            value="${escAttr(item.label || '')}"
-                            placeholder="输入显示名称（留空=纯图标）"
-                          />
-                          <span class="sk-icon-row-file mono truncate" title="${escAttr(item.src)}">${escHtml(fname)}</span>
-                        </div>
-                        <div class="sk-icon-row-colors">
-                          ${SKILL_ICON_COLOR_SWATCHES.map((sw) => `
-                            <button
-                              type="button"
-                              class="sk-icon-swatch ${!isOrig && (item.color || '#ffffff').toLowerCase() === sw.hex ? 'is-act' : ''}"
-                              style="background:${sw.hex};"
-                              data-sk-stack-preset="${escAttr(activeSeg.id)}"
-                              data-sk-stack-idx="${sIdx}"
-                              data-val="${sw.hex}"
-                              title="染为${sw.name}"
-                            ></button>
-                          `).join('')}
-                          <label class="sk-stack-color-pill ${isOrig ? 'is-orig' : ''}" data-sk-chip-dot="${escAttr(activeSeg.id)}:${sIdx}" style="${isOrig ? '' : `background:${escAttr(pickerVal)};`}" title="自定义颜色">
-                            <input type="color" data-sk-stack-color="${escAttr(activeSeg.id)}" data-sk-stack-idx="${sIdx}" value="${escAttr(pickerVal)}" />
-                          </label>
-                          <button type="button" class="sk-stack-mode-btn ${isOrig ? 'is-act' : ''}" data-sk-stack-preset="${escAttr(activeSeg.id)}" data-sk-stack-idx="${sIdx}" data-val="original" title="保留图片原色（适合彩色 PNG）">原色</button>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
-                          <button type="button" class="glass-btn xs" data-sk-stack-move="${escAttr(activeSeg.id)}" data-sk-stack-idx="${sIdx}" data-dir="-1" ${sIdx === 0 ? 'disabled' : ''} title="上移">↑</button>
-                          <button type="button" class="glass-btn xs" data-sk-stack-move="${escAttr(activeSeg.id)}" data-sk-stack-idx="${sIdx}" data-dir="1" ${sIdx === stack.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-                          <button type="button" class="glass-btn xs text-rose" data-sk-stack-del="${escAttr(activeSeg.id)}" data-sk-stack-idx="${sIdx}" title="移除">✕</button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              ` : `<div class="text-muted" style="text-align:center;padding:14px 0;font-size:11.5px;border:1px dashed rgba(167,139,250,0.18);border-radius:8px;">尚未添加图标 · 点右上角从当前文章图库挑选或新建纯白 SVG</div>`}
-            </div>
-
-            <!-- Section 4: Real-Time Inline Hover Card Preview -->
-            <div class="sk-insp-card" style="background:rgba(9,6,18,0.5);">
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span class="text-muted" style="font-size:11px;">👁 悬浮卡片实时预览（所见即所得，0% 占位段也能直接看效果）</span>
-              </div>
-              <div data-sk-inline-tip>${renderInlineTooltipPreviewHtml(activeSkill, activeSeg)}</div>
-            </div>
-          </div>
-        `;
-      }
-
-      stageHtml = `
-        ${topBarHtml}
-        <div class="sk-detail-split">
-          <div class="sk-col-segments">
-            <div class="sk-col-scroll" data-sk-scroll="mid" style="display:flex;flex-direction:column;gap:10px;">
-              <div class="sk-group-box ${skEarnedGroupOpen ? '' : 'is-collapsed'}">
-                <div class="sk-group-header" data-sk-toggle-group="earned">
-                  <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                    <span class="sk-group-chevron">▾</span>
-                    <span class="sk-dot-earned"></span>
-                    <span style="font-size:11.5px;font-weight:600;color:#fff;">已达成</span>
-                    <span data-sk-earned-meta class="mono" style="font-size:10.5px;color:rgba(196,181,253,0.65);">${earned.length} 项 · ${stats.earnedTotal}%</span>
-                  </div>
-                  <button data-sk-act="add-earned" type="button" class="btn-primary-glow" style="padding:2px 8px;font-size:11px;">+ 新增</button>
-                </div>
-                <div class="sk-group-body">${earnedOutlineHtml}</div>
-              </div>
-
-              <div class="sk-group-box ${skLockedGroupOpen ? '' : 'is-collapsed'}">
-                <div class="sk-group-header" data-sk-toggle-group="locked">
-                  <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                    <span class="sk-group-chevron">▾</span>
-                    <span class="sk-dot-locked"></span>
-                    <span style="font-size:11.5px;font-weight:600;color:#e2e8f0;">未达成</span>
-                    <span data-sk-locked-meta class="mono" style="font-size:10.5px;color:rgba(196,181,253,0.62);">${locked.length} 项 · ${stats.lockedTotal}%</span>
-                  </div>
-                  <button data-sk-act="add-locked" type="button" class="btn-accent-locked" style="padding:2px 8px;font-size:11px;">+ 新增</button>
-                </div>
-                <div class="sk-group-body">${lockedOutlineHtml}</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="sk-col-inspector">
-            <div class="sk-inspector-scroll" data-sk-scroll="right">${inspectorHtml}</div>
-          </div>
-        </div>
-      `;
+    if (preserveScroll && document.getElementById('skn-root')) {
+      sknRefreshCanvasAll();
+      return;
     }
 
     wrap.innerHTML = `
-      <div class="sk-workbench">
-        <div class="sk-col-skills">
-          <div class="sk-col-head">
-            <span style="font-size:12px;font-weight:600;color:#ddd6fe;">能力列表 (${skillDraft.skills.length})</span>
-            <button data-sk-act="add-skill" type="button" class="btn-accent-cyan" style="padding:2px 8px;font-size:11px;">+ 新增</button>
-          </div>
-          <div class="sk-col-scroll" data-sk-scroll="left" style="display:flex;flex-direction:column;gap:7px;">
-            ${leftCardsHtml}
+      <div class="skn-root" id="skn-root">
+        <div class="skn-viewport" id="skn-viewport">
+          <div class="skn-grid-bg" id="skn-grid-bg"></div>
+          <div class="skn-world" id="skn-world">
+            <svg class="skn-wires-svg" id="skn-wires-svg"></svg>
           </div>
         </div>
 
-        <div class="sk-stage">${stageHtml}</div>
+        <svg class="skn-overlay-svg" id="skn-overlay-svg"></svg>
+        <canvas class="skn-fx-canvas" id="skn-fx-canvas"></canvas>
+
+        <div class="skn-top-hud">
+          <div class="skn-hud-row">
+            <div class="skn-skill-tabs" id="skn-skill-tabs"></div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="skn-btn" id="skn-btn-n" title="快捷键 N">⚙ 属性/图标/图谱设置 (N)</button>
+              <button type="button" class="skn-btn ${sknSfxOn ? 'is-on' : ''}" id="skn-btn-sfx" title="开关合成音效">${sknSfxOn ? '🔊' : '🔇'}</button>
+            </div>
+          </div>
+          <div class="skn-hud-row">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="skn-btn" id="skn-btn-add" title="快捷键 Shift+A">＋ 添加 (Shift+A)</button>
+              <button type="button" class="skn-btn" id="skn-btn-pack" title="选中节点按 Ctrl+J 自动生成贴合分组框">▢ 入新组 (Ctrl+J)</button>
+              <button type="button" class="skn-btn" id="skn-btn-layout" title="按实际节点高度自动分列整齐排布">⚡ 自动整理</button>
+              <button type="button" class="skn-btn" id="skn-btn-frame" title="快捷键 Home">⊞ 居中</button>
+            </div>
+            <div class="skn-live-wrap">
+              <span class="mono" id="skn-stats-txt" style="font-size:11px;color:rgba(216,196,255,0.68);white-space:nowrap;"></span>
+              <div class="skn-live-track" id="skn-live-track" title="悬停任意段拖右边缘直接改百分比，点击聚焦节点">
+                <div class="skn-live-inner" id="skn-live-inner"></div>
+              </div>
+              <span class="mono" id="skn-zoom-txt" style="font-size:11px;color:#c4b5fd;min-width:38px;text-align:right;">100%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="skn-add-menu" id="skn-add-menu">
+          <div class="skn-add-head">ADD · SHIFT + A</div>
+          <button type="button" class="skn-add-item" data-skn-add="earned"><span>● 已完成节点</span><span class="mono" style="color:#f472b6;font-size:10px;">Earned</span></button>
+          <button type="button" class="skn-add-item" data-skn-add="locked"><span>◎ 未完成节点</span><span class="mono" style="color:#38bdf8;font-size:10px;">Locked</span></button>
+          <button type="button" class="skn-add-item" data-skn-add="frame"><span>▢ 分组框 (包住选中节点)</span><span class="mono" style="color:#c4b5fd;font-size:10px;">Ctrl+J</span></button>
+          <button type="button" class="skn-add-item" data-skn-add="sub"><span>· 为选中节点新增介绍</span><span class="mono" style="color:#34d399;font-size:10px;">Item</span></button>
+        </div>
+
+        <aside class="skn-n-panel" id="skn-n-panel">
+          <div class="skn-n-head">
+            <span id="skn-n-title">⚙ 属性与图标 (N)</span>
+            <button type="button" class="skn-btn" id="skn-n-close" style="padding:2px 7px;">✕</button>
+          </div>
+          <div class="skn-n-scroll" id="skn-n-scroll"></div>
+        </aside>
+
+        <div class="skn-dock" id="skn-dock">
+          <button type="button" class="skn-btn" data-skn-dock="grab">G 移动</button>
+          <button type="button" class="skn-btn" data-skn-dock="extrude">E 生成对应节点</button>
+          <button type="button" class="skn-btn" data-skn-dock="rename">F2 重命名</button>
+          <button type="button" class="skn-btn" data-skn-dock="connect">F 连接</button>
+          <button type="button" class="skn-btn" data-skn-dock="pack">Ctrl+J 入新组</button>
+          <button type="button" class="skn-btn" data-skn-dock="unparent">Alt+P 脱离组</button>
+          <button type="button" class="skn-btn" data-skn-dock="fold">H 折叠</button>
+          <button type="button" class="skn-btn" data-skn-dock="dup">Shift+D 复制</button>
+          <button type="button" class="skn-btn" data-skn-dock="n">N 图标</button>
+          <button type="button" class="skn-btn" data-skn-dock="del" style="color:#fda4af;">X 删除</button>
+        </div>
+
+        <div class="skn-bottom-hud">
+          <div class="skn-status-pill">
+            <span><span class="skn-kbd">中键</span> / <span class="skn-kbd">Space</span> 平移</span>
+            <span><span class="skn-kbd">滚轮</span> 缩放</span>
+            <span><span class="skn-kbd">Shift+A</span> 添加</span>
+            <span><span class="skn-kbd">G</span> 移动</span>
+            <span><span class="skn-kbd">E</span> / <span class="skn-kbd">拖口放空白</span> 生成对应节点</span>
+            <span><span class="skn-kbd">Ctrl+J</span> 入组</span>
+            <span><span class="skn-kbd">Alt+P</span> 脱离组</span>
+            <span><span class="skn-kbd">F2</span> 改名</span>
+            <span><span class="skn-kbd">Ctrl+右键划过</span> 切线刀</span>
+            <span><span class="skn-kbd">X</span> 删除</span>
+          </div>
+          <div class="skn-status-pill mono" id="skn-mode-ind" style="color:#a7f3d0;">READY</div>
+        </div>
       </div>
     `;
 
-    if (preserveScroll) {
-      const ls = wrap.querySelector('[data-sk-scroll="left"]');
-      const ms = wrap.querySelector('[data-sk-scroll="mid"]');
-      const rs = wrap.querySelector('[data-sk-scroll="right"]');
-      if (ls) ls.scrollTop = prevLeftScroll;
-      if (ms) ms.scrollTop = prevMidScroll;
-      if (rs) rs.scrollTop = prevRightScroll;
-    }
+    const vp = document.getElementById('skn-viewport');
+    const gridBgEl = document.getElementById('skn-grid-bg');
+    const worldEl = document.getElementById('skn-world');
+    const overlaySvg = document.getElementById('skn-overlay-svg');
+    const rootEl = document.getElementById('skn-root');
 
-    wireModalLiveTrack(wrap.querySelector('[data-sk-modal-track]'));
+    vp.addEventListener('contextmenu', (e) => e.preventDefault());
+    vp.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const sk = sknGetActiveSkill();
+      if (!sk) return;
+      const r = vp.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      const nextZ = Math.max(0.28, Math.min(2.1, sk.zoom * (e.deltaY < 0 ? 1.1 : 0.91)));
+      sk.panX = mx - (mx - sk.panX) * (nextZ / sk.zoom);
+      sk.panY = my - (my - sk.panY) * (nextZ / sk.zoom);
+      sk.zoom = nextZ;
+      sknApplyTransform();
+    }, { passive: false });
 
-    /* Left Column: Select / Add / Reorder / Delete Skill */
-    wrap.querySelectorAll('[data-sk-select]').forEach((card) => {
-      card.onclick = (e) => {
-        if (e.target.closest('button')) return;
-        skillSelectedId = card.dataset.skSelect;
-        const nextSk = skillDraft.skills.find((s) => s.id === skillSelectedId);
-        skSelectedSegId = pickDefaultSegId(nextSk);
-        const nextSeg = nextSk?.segments.find((s) => s.id === skSelectedSegId);
-        resetConvertDraftForSeg(nextSeg);
-        renderSkillModalBody(false);
-      };
-    });
+    vp.addEventListener('pointerdown', (e) => {
+      sknCloseAddMenu();
+      const sk = sknGetActiveSkill();
+      if (!sk) return;
 
-    const addSkBtn = wrap.querySelector('[data-sk-act="add-skill"]');
-    if (addSkBtn) {
-      addSkBtn.onclick = () => {
-        const color = SKILL_COLOR_PRESETS[skillDraft.skills.length % SKILL_COLOR_PRESETS.length].hex;
-        const firstEarnedId = smUid('seg');
-        const nextSk = {
-          id: smUid('sk'),
-          name: '新能力',
-          color,
-          label: '起步阶段',
-          segments: [
-            { id: firstEarnedId, delta: 10, locked: false, tag: '', bindTo: '', title: '基础入门', desc: '记录这项能力的首次突破。', color: '', stack: [] },
-            { id: smUid('seg'), delta: 15, locked: true, tag: '进阶目标', bindTo: firstEarnedId, title: '实战进阶', desc: '下一阶段的进阶目标或里程碑。', color: '', stack: [] },
-          ],
-        };
-        skillDraft.skills.push(nextSk);
-        skillSelectedId = nextSk.id;
-        skSelectedSegId = firstEarnedId;
-        markSkillDirty();
-        renderSkillModalBody(false);
-      };
-    }
-
-    wrap.querySelectorAll('[data-sk-move]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const i = skillDraft.skills.findIndex((s) => s.id === btn.dataset.skMove);
-        const t = i + Number(btn.dataset.dir);
-        if (i < 0 || t < 0 || t >= skillDraft.skills.length) return;
-        [skillDraft.skills[i], skillDraft.skills[t]] = [skillDraft.skills[t], skillDraft.skills[i]];
-        markSkillDirty();
-        renderSkillModalBody(true);
-      };
-    });
-
-    wrap.querySelectorAll('[data-sk-del]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const id = btn.dataset.skDel;
-        const target = skillDraft.skills.find((s) => s.id === id);
-        openConfirmModal('删除能力条目？', `确定要删除「${target?.name || '该能力'}」及其下所有分段吗？`, () => {
-          skillDraft.skills = skillDraft.skills.filter((s) => s.id !== id);
-          if (skillSelectedId === id) {
-            skillSelectedId = skillDraft.skills[0]?.id || null;
-            const nextSk = skillDraft.skills.find((s) => s.id === skillSelectedId);
-            skSelectedSegId = pickDefaultSegId(nextSk);
-          }
-          markSkillDirty();
-          renderSkillModalBody(false);
-        });
-      };
-    });
-
-    if (activeSkill) {
-      /* Top Bar: Skill Identity Inputs */
-      const nameIn = wrap.querySelector('[data-sk-field="name"]');
-      if (nameIn) {
-        nameIn.oninput = () => {
-          activeSkill.name = nameIn.value;
-          markSkillDirty();
-          updateSkillModalMiniBar(activeSkill);
-        };
-      }
-      const labelIn = wrap.querySelector('[data-sk-field="label"]');
-      if (labelIn) {
-        labelIn.oninput = () => {
-          activeSkill.label = labelIn.value;
-          markSkillDirty();
-          updateSkillModalMiniBar(activeSkill);
-        };
-      }
-      const colorIn = wrap.querySelector('[data-sk-field="color"]');
-      if (colorIn) {
-        colorIn.oninput = () => {
-          activeSkill.color = colorIn.value;
-          markSkillDirty();
-          renderSkillModalBody(true);
-        };
-      }
-      wrap.querySelectorAll('[data-sk-pick-color]').forEach((btn) => {
-        btn.onclick = () => {
-          activeSkill.color = btn.dataset.skPickColor;
-          markSkillDirty();
-          renderSkillModalBody(true);
-        };
-      });
-
-      /* Middle Column: Group Fold, Segment Selection (No Collapse Jump!), Add, Reorder */
-      wrap.querySelectorAll('[data-sk-toggle-group]').forEach((head) => {
-        head.onclick = (e) => {
-          if (e.target.closest('button')) return;
-          if (head.dataset.skToggleGroup === 'earned') skEarnedGroupOpen = !skEarnedGroupOpen;
-          else skLockedGroupOpen = !skLockedGroupOpen;
-          renderSkillModalBody(true);
-        };
-      });
-
-      wrap.querySelectorAll('[data-sk-select-seg]').forEach((row) => {
-        row.onclick = (e) => {
-          if (e.target.closest('button')) return;
-          const sid = row.dataset.skSelectSeg;
-          if (sid === skSelectedSegId) return;
-          skSelectedSegId = sid;
-          const nextSeg = activeSkill.segments.find((s) => s.id === sid);
-          resetConvertDraftForSeg(nextSeg);
-          // Preserve left & mid scroll, reset inspector (right) scroll to top for the newly selected segment!
-          const ls = wrap.querySelector('[data-sk-scroll="left"]')?.scrollTop || 0;
-          const ms = wrap.querySelector('[data-sk-scroll="mid"]')?.scrollTop || 0;
-          renderSkillModalBody(false);
-          const ls2 = wrap.querySelector('[data-sk-scroll="left"]');
-          const ms2 = wrap.querySelector('[data-sk-scroll="mid"]');
-          if (ls2) ls2.scrollTop = ls;
-          if (ms2) ms2.scrollTop = ms;
-        };
-      });
-
-      const addEarnedBtn = wrap.querySelector('[data-sk-act="add-earned"]');
-      if (addEarnedBtn) {
-        addEarnedBtn.onclick = (e) => {
-          e.stopPropagation();
-          const n = { id: smUid('seg'), delta: 5, locked: false, tag: '', bindTo: '', title: '新已达成阶段', desc: '', color: '', stack: [] };
-          activeSkill.segments.push(n);
-          skEarnedGroupOpen = true;
-          skSelectedSegId = n.id;
-          markSkillDirty();
-          renderSkillModalBody(true);
-        };
+      if (e.button === 1 || (e.button === 0 && (sknSpaceDown || e.altKey))) {
+        e.preventDefault();
+        vp.classList.add('is-panning');
+        const sx = e.clientX, sy = e.clientY, ox = sk.panX, oy = sk.panY;
+        const onMove = (ev) => { sk.panX = ox + ev.clientX - sx; sk.panY = oy + ev.clientY - sy; sknApplyTransform(); };
+        const onUp = () => { vp.classList.remove('is-panning'); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        return;
       }
 
-      const addLockedBtn = wrap.querySelector('[data-sk-act="add-locked"]');
-      if (addLockedBtn) {
-        addLockedBtn.onclick = (e) => {
-          e.stopPropagation();
-          const n = { id: smUid('seg'), delta: 10, locked: true, tag: '进阶目标', bindTo: '', title: '新未达成目标', desc: '', color: '', stack: [] };
-          activeSkill.segments.push(n);
-          skLockedGroupOpen = true;
-          skSelectedSegId = n.id;
-          resetConvertDraftForSeg(n);
-          markSkillDirty();
-          renderSkillModalBody(true);
+      if (e.button === 2 && e.ctrlKey) {
+        e.preventDefault();
+        vp.classList.add('is-cutting');
+        const ind = document.getElementById('skn-mode-ind');
+        if (ind) ind.textContent = 'KNIFE CUT';
+        const rr = rootEl.getBoundingClientRect();
+        const pts = [{ x: e.clientX, y: e.clientY }];
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', '#fb7185');
+        line.setAttribute('stroke-width', '2.5');
+        line.setAttribute('stroke-dasharray', '5 4');
+        overlaySvg.appendChild(line);
+
+        const onMove = (ev) => {
+          pts.push({ x: ev.clientX, y: ev.clientY });
+          line.setAttribute('points', pts.map((p) => `${p.x - rr.left},${p.y - rr.top}`).join(' '));
         };
-      }
-
-      wrap.querySelectorAll('[data-seg-move]').forEach((btn) => {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          const sid = btn.dataset.segMove;
-          const dir = Number(btn.dataset.dir);
-          const { earned, locked } = getOrderedSkillSegments(activeSkill);
-          const group = locked.some((s) => s.id === sid) ? locked : earned;
-          const i = group.findIndex((s) => s.id === sid);
-          const t = i + dir;
-          if (i < 0 || t < 0 || t >= group.length) return;
-          [group[i], group[t]] = [group[t], group[i]];
-          activeSkill.segments = [...earned, ...locked];
-          markSkillDirty();
-          renderSkillModalBody(true);
-        };
-      });
-
-      /* Right Inspector Controls */
-      wrap.querySelectorAll('[data-sk-add-bound-locked]').forEach((btn) => {
-        btn.onclick = () => {
-          const pid = btn.dataset.skAddBoundLocked;
-          const parent = activeSkill.segments.find((s) => s.id === pid);
-          const n = {
-            id: smUid('seg'),
-            delta: 10,
-            locked: true,
-            tag: '进阶目标',
-            bindTo: pid,
-            title: parent ? `${parent.title || '阶段'} · 进阶` : '绑定未达成',
-            desc: '',
-            color: '',
-            stack: JSON.parse(JSON.stringify(parent?.stack || [])),
-          };
-          activeSkill.segments.push(n);
-          skLockedGroupOpen = true;
-          skSelectedSegId = n.id;
-          resetConvertDraftForSeg(n);
-          markSkillDirty();
-          renderSkillModalBody(true);
-          showToast(`已新增绑定到「${parent?.title || '已达成'}」的未达成项`);
-        };
-      });
-
-      wrap.querySelectorAll('[data-seg-del]').forEach((btn) => {
-        btn.onclick = () => {
-          const id = btn.dataset.segDel;
-          const seg = activeSkill.segments.find((s) => s.id === id);
-          openConfirmModal('删除该分段？', `确定要删除分段「${seg?.title || '未命名'}」吗？`, () => {
-            activeSkill.segments = activeSkill.segments.filter((s) => s.id !== id);
-            activeSkill.segments.forEach((s) => { if (s.bindTo === id) s.bindTo = ''; });
-            if (skSelectedSegId === id) {
-              skSelectedSegId = pickDefaultSegId(activeSkill);
-              resetConvertDraftForSeg(activeSkill.segments.find((s) => s.id === skSelectedSegId));
-            }
-            markSkillDirty();
-            renderSkillModalBody(true);
-          });
-        };
-      });
-
-      const targetSel = wrap.querySelector('[data-sk-convert-target]');
-      if (targetSel) targetSel.onchange = () => { skConvertTarget = targetSel.value; };
-
-      const slider = wrap.querySelector('[data-sk-cv-slider]');
-      if (slider && activeSeg && activeSeg.locked) {
-        const segMax = Math.max(0.5, Number(activeSeg.delta) || 0.5);
-        const parent = activeSeg.bindTo ? activeSkill.segments.find((e) => e.id === activeSeg.bindTo && !e.locked) : null;
-        const syncSliderVisual = (val) => {
-          skConvertAmt = val;
-          const rem = Number((segMax - val).toFixed(1));
-          const gRatio = (val / segMax) * 100;
-          const rRatio = Math.max(0, 100 - gRatio);
-          const gb = wrap.querySelector('[data-sk-cv-gain]');
-          const rb = wrap.querySelector('[data-sk-cv-rem]');
-          const at = wrap.querySelector('[data-sk-cv-amt]');
-          const rt = wrap.querySelector('[data-sk-cv-rem-txt]');
-          const pt = wrap.querySelector('[data-sk-cv-parent-txt]');
-          if (gb) gb.style.width = `${gRatio}%`;
-          if (rb) { rb.style.width = `${rRatio}%`; rb.style.display = rRatio <= 0.1 ? 'none' : ''; }
-          if (at) at.textContent = `+${val}%`;
-          if (rt) rt.textContent = rem <= 0 ? '✨ 该项将全部达成' : `剩余未达成 ${rem}%`;
-          if (pt && parent) pt.textContent = `${parent.delta}% → ${Number((parent.delta + val).toFixed(1))}%`;
-        };
-        slider.oninput = () => syncSliderVisual(Number(slider.value));
-        const maxBtn = wrap.querySelector('[data-sk-cv-max]');
-        if (maxBtn) {
-          maxBtn.onclick = () => {
-            slider.value = String(segMax);
-            syncSliderVisual(segMax);
-          };
-        }
-      }
-
-      const confirmConvBtn = wrap.querySelector('[data-sk-confirm-convert]');
-      if (confirmConvBtn) {
-        confirmConvBtn.onclick = () => {
-          executeSkillConversion(activeSkill, confirmConvBtn.dataset.skConfirmConvert, skConvertAmt, skConvertTarget);
-        };
-      }
-
-      // Tech Stack Picker & Spacious Per-Icon Controls
-      wrap.querySelectorAll('[data-sk-open-picker]').forEach((btn) => {
-        btn.onclick = () => {
-          skPickerSegId = btn.dataset.skOpenPicker;
-          skPickerMode = 'article';
-          skPickerSearch = '';
-          renderSkillAssetPicker();
-        };
-      });
-
-      wrap.querySelectorAll('[data-sk-stack-label]').forEach((inp) => {
-        inp.oninput = () => {
-          const seg = activeSkill.segments.find((s) => s.id === inp.dataset.skStackLabel);
-          const idx = Number(inp.dataset.skStackIdx);
-          if (!seg || !Array.isArray(seg.stack) || !seg.stack[idx]) return;
-          seg.stack[idx].label = inp.value;
-          markSkillDirty();
-          updateSkillModalMiniBar(activeSkill);
-        };
-      });
-
-      wrap.querySelectorAll('[data-sk-stack-color]').forEach((inp) => {
-        inp.oninput = () => {
-          const seg = activeSkill.segments.find((s) => s.id === inp.dataset.skStackColor);
-          const idx = Number(inp.dataset.skStackIdx);
-          if (!seg || !Array.isArray(seg.stack) || !seg.stack[idx]) return;
-          const item = seg.stack[idx];
-          item.color = inp.value;
-          markSkillDirty();
-
-          const thumb = wrap.querySelector(`[data-sk-chip-thumb="${seg.id}:${idx}"]`);
-          if (thumb) thumb.innerHTML = renderStudioTintedIconHtml(item.src, item.color, 'sk-stack-thumb-mask', 'sk-stack-thumb-img', item.label);
-          const dot = wrap.querySelector(`[data-sk-chip-dot="${seg.id}:${idx}"]`);
-          if (dot) { dot.classList.remove('is-orig'); dot.style.background = item.color; }
-          const row = inp.closest('.sk-icon-row');
-          if (row) {
-            row.querySelectorAll('.sk-icon-swatch, .sk-stack-mode-btn').forEach((b) => {
-              b.classList.toggle('is-act', (b.dataset.val || '').toLowerCase() === item.color.toLowerCase());
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          vp.classList.remove('is-cutting');
+          if (ind) ind.textContent = 'READY';
+          line.remove();
+          let cutAny = false;
+          for (let i = 1; i < pts.length; i++) {
+            const a = sknScreenToWorld(pts[i - 1].x, pts[i - 1].y);
+            const b = sknScreenToWorld(pts[i].x, pts[i].y);
+            sknRenderedWires.forEach((w) => {
+              for (let s = 0; s < 14; s++) {
+                const t1 = s / 14, t2 = (s + 1) / 14;
+                if (sknSegIntersect(a.x, a.y, b.x, b.y, sknBezPt(t1, w.p1.x, w.c.cx1, w.c.cx2, w.p2.x), sknBezPt(t1, w.p1.y, w.c.cy1, w.c.cy2, w.p2.y), sknBezPt(t2, w.p1.x, w.c.cx1, w.c.cx2, w.p2.x), sknBezPt(t2, w.p1.y, w.c.cy1, w.c.cy2, w.p2.y))) {
+                  if (w.kind === 'main' && w.lNode.bindTo) { w.lNode.bindTo = ''; cutAny = true; markSkillDirty(); }
+                  else if (w.kind === 'sub') { sk.subLinks = (sk.subLinks || []).filter((sl) => sl.id !== w.subLinkId); cutAny = true; }
+                  sknSpark(pts[i].x, pts[i].y, '#fb7185', 14);
+                  break;
+                }
+              }
             });
           }
-          const rowStack = wrap.querySelector(`[data-sk-row-stack="${seg.id}"]`);
-          if (rowStack) rowStack.outerHTML = renderSkRowMiniStack(seg);
-          updateSkillModalMiniBar(activeSkill);
+          if (cutAny) { sknSfx.cut(); showToast('✂ 已切断连接'); sknRefreshCanvasAll(); }
         };
-      });
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
 
-      wrap.querySelectorAll('[data-sk-stack-preset]').forEach((btn) => {
-        btn.onclick = () => {
-          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.skStackPreset);
-          const idx = Number(btn.dataset.skStackIdx);
-          if (!seg || !Array.isArray(seg.stack) || !seg.stack[idx]) return;
-          seg.stack[idx].color = btn.dataset.val || '#ffffff';
+      if (e.button === 0 && (e.target === vp || e.target === gridBgEl || e.target === worldEl)) {
+        sknStartMarqueeOrSelectFrame(e, null);
+      }
+    });
+
+    document.getElementById('skn-btn-add').onclick = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      sknOpenAddMenu(r.left, r.bottom + 8);
+    };
+    document.getElementById('skn-btn-pack').onclick = () => sknPackSelectedIntoFrame();
+    document.getElementById('skn-btn-layout').onclick = () => {
+      const sk = sknGetActiveSkill();
+      if (sk) sknAutoLayoutSkill(sk, true);
+    };
+    document.getElementById('skn-btn-frame').onclick = () => { sknSfx.tick(); sknFrameAll(false); };
+    document.getElementById('skn-btn-n').onclick = () => { sknNOpen = !sknNOpen; sknRenderNPanel(); };
+    document.getElementById('skn-n-close').onclick = () => { sknNOpen = false; sknRenderNPanel(); };
+    document.getElementById('skn-btn-sfx').onclick = (e) => {
+      sknSfxOn = !sknSfxOn;
+      e.currentTarget.classList.toggle('is-on', sknSfxOn);
+      e.currentTarget.textContent = sknSfxOn ? '🔊' : '🔇';
+    };
+
+    wrap.querySelectorAll('[data-skn-add]').forEach((btn) => {
+      btn.onclick = () => {
+        const sk = sknGetActiveSkill();
+        if (!sk) return;
+        const type = btn.dataset.sknAdd;
+        const wp = sknScreenToWorld(sknMouseClient.x, sknMouseClient.y);
+        sknCloseAddMenu();
+        if (type === 'earned' || type === 'locked') {
+          const id = smUid('seg');
+          const items = [{ id: smUid('si'), text: '新介绍项' }];
+          sk.segments.push({
+            id,
+            locked: type === 'locked',
+            delta: type === 'locked' ? 10 : 0,
+            bindTo: '',
+            tag: type === 'locked' ? '待解锁' : '',
+            x: wp.x - 130,
+            y: wp.y - 36,
+            folded: false,
+            frameId: null,
+            title: type === 'locked' ? '新未完成节点' : '新已完成节点',
+            desc: '· 新介绍项',
+            items,
+            color: '',
+            stack: [],
+          });
+          sknSelectedFrames.clear();
+          sknSelectedNodes = new Set([id]);
+          skSelectedSegId = id;
           markSkillDirty();
-          renderSkillModalBody(true);
-        };
-      });
-
-      wrap.querySelectorAll('[data-sk-stack-move]').forEach((btn) => {
-        btn.onclick = () => {
-          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.skStackMove);
-          const idx = Number(btn.dataset.skStackIdx);
-          const t = idx + Number(btn.dataset.dir);
-          if (!seg || !Array.isArray(seg.stack) || idx < 0 || t < 0 || t >= seg.stack.length) return;
-          [seg.stack[idx], seg.stack[t]] = [seg.stack[t], seg.stack[idx]];
+          sknSfx.link();
+          sknRefreshCanvasAll();
+          sknStartGrab();
+        } else if (type === 'frame') {
+          sknPackSelectedIntoFrame();
+        } else if (type === 'sub') {
+          const first = sk.segments.find((n) => sknSelectedNodes.has(n.id));
+          if (!first) { showToast('请先选中一个节点'); return; }
+          if (!Array.isArray(first.items)) first.items = sknDescToItems(first.desc);
+          const sid = smUid('si');
+          first.items.push({ id: sid, text: '' });
+          sknSyncSegDescFromItems(first);
           markSkillDirty();
-          renderSkillModalBody(true);
-        };
-      });
+          sknSfx.tick();
+          sknRenderWorld();
+          const inp = document.getElementById('skn-world')?.querySelector(`[data-skn-subedit="${sid}"]`);
+          if (inp) inp.focus();
+        }
+      };
+    });
 
-      wrap.querySelectorAll('[data-sk-stack-del]').forEach((btn) => {
-        btn.onclick = () => {
-          const seg = activeSkill.segments.find((s) => s.id === btn.dataset.skStackDel);
-          const idx = Number(btn.dataset.skStackIdx);
-          if (!seg || !Array.isArray(seg.stack)) return;
-          seg.stack.splice(idx, 1);
-          markSkillDirty();
-          renderSkillModalBody(true);
-        };
-      });
+    wrap.querySelectorAll('[data-skn-dock]').forEach((b) => {
+      b.onclick = () => {
+        const sk = sknGetActiveSkill();
+        if (!sk) return;
+        const a = b.dataset.sknDock;
+        if (a === 'grab') sknStartGrab();
+        else if (a === 'extrude') {
+          const src = sk.segments.find((n) => sknSelectedNodes.has(n.id));
+          if (src) sknSpawnPairedOppositeNode(src);
+          else showToast('请先选中一个节点');
+        }
+        else if (a === 'rename') sknBeginInlineRenameActive();
+        else if (a === 'connect') sknConnectSelectedNodes();
+        else if (a === 'pack') sknPackSelectedIntoFrame();
+        else if (a === 'unparent') sknUnparentSelectedNodes();
+        else if (a === 'fold') {
+          sk.segments.filter((n) => sknSelectedNodes.has(n.id)).forEach((n) => { n.folded = !n.folded; });
+          sknRenderWorld();
+        }
+        else if (a === 'dup') sknDuplicateSelected();
+        else if (a === 'n') { sknNOpen = !sknNOpen; sknRenderNPanel(); }
+        else if (a === 'del') sknDeleteSelected();
+      };
+    });
 
-      wrap.querySelectorAll('[data-seg-field]').forEach((inp) => {
-        const handler = () => {
-          const seg = activeSkill.segments.find((s) => s.id === inp.dataset.segId);
-          if (!seg) return;
-          const field = inp.dataset.segField;
-          if (field === 'delta') {
-            const parsed = Number(inp.value);
-            seg.delta = Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 0;
-          } else seg[field] = inp.value;
-          markSkillDirty();
-
-          if (field === 'bindTo') {
-            renderSkillModalBody(true);
-            return;
-          }
-          if (field === 'title') {
-            const rt = wrap.querySelector(`[data-sk-row-title="${seg.id}"]`);
-            if (rt) rt.textContent = seg.title || (seg.locked ? '未命名目标' : '未命名分段');
-          }
-          if (field === 'delta') {
-            const rd = wrap.querySelector(`[data-sk-row-delta="${seg.id}"]`);
-            if (rd) rd.textContent = seg.locked ? `~${seg.delta}%` : `+${seg.delta}%`;
-            if (seg.locked) {
-              const sl = wrap.querySelector('[data-sk-cv-slider]');
-              if (sl) {
-                const segMax = Math.max(0.5, Number(seg.delta) || 0.5);
-                sl.max = String(segMax);
-                if (skConvertAmt > segMax) {
-                  skConvertAmt = segMax;
-                  sl.value = String(segMax);
-                }
-                sl.dispatchEvent(new Event('input'));
-              }
-            }
-          }
-          if (field === 'tag') {
-            const rtag = wrap.querySelector(`[data-sk-row-tag="${seg.id}"]`);
-            if (rtag) {
-              rtag.textContent = seg.tag || '';
-              rtag.style.display = seg.tag ? '' : 'none';
-            }
-          }
-          updateSkillModalMiniBar(activeSkill);
-        };
-        if (inp.tagName === 'SELECT') inp.onchange = handler;
-        else inp.oninput = handler;
-      });
-    }
+    sknRefreshCanvasAll();
   }
 
   function confirmSkillModal() {
@@ -4441,7 +5965,36 @@
       showToast('请至少保留一项能力条目');
       return;
     }
-    const cleanData = JSON.parse(JSON.stringify(skillDraft));
+    skillDraft.skills.forEach((sk) => {
+      (sk.segments || []).forEach((seg) => {
+        if (Array.isArray(seg.items)) sknSyncSegDescFromItems(seg);
+      });
+    });
+    sknSaveDraftLayout(skillDraft);
+
+    const cleanData = {
+      title: skillDraft.title || '个人能力成长档案',
+      badge: skillDraft.badge || 'SKILL MATRIX',
+      subtitle: skillDraft.subtitle || '',
+      skills: skillDraft.skills.map((sk) => ({
+        id: sk.id,
+        name: sk.name,
+        color: sk.color,
+        label: sk.label,
+        segments: (sk.segments || []).map((seg) => ({
+          id: seg.id,
+          delta: seg.delta,
+          locked: Boolean(seg.locked),
+          tag: seg.tag || '',
+          bindTo: seg.bindTo || '',
+          title: seg.title || '',
+          desc: seg.desc || '',
+          color: seg.color || '',
+          stack: JSON.parse(JSON.stringify(seg.stack || [])),
+        })),
+      })),
+    };
+
     if (skillEditEl) {
       skillEditEl.replaceWith(createSkillMatrixBlock(cleanData));
       skillEditEl = null;
