@@ -5205,16 +5205,17 @@
       </div>
       ${skillDraft.skills.length > 1 ? `<button type="button" id="skn-n-skdel" class="glass-btn text-rose" style="justify-content:center;">🗑 删除「${escHtml(sk.name)}」能力图谱</button>` : ''}
       <div style="border-top:1px solid rgba(167,139,250,0.18);padding-top:10px;display:flex;flex-direction:column;gap:10px;">
-        <div class="prop-group">
-          <label class="prop-label">组件总标题 (title)</label>
-          <input id="skn-n-doctitle" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" />
-        </div>
+        <button type="button" id="skn-n-goto-meta" class="skn-btn" style="justify-content:center;border-color:rgba(192,132,252,0.45);background:rgba(139,92,246,0.16);color:#f3e8ff;">✦ 打开「标题描述与预览」精编 ↗</button>
         <div class="prop-group">
           <label class="prop-label">HUD 角标 (badge)</label>
           <input id="skn-n-docbadge" type="text" class="field-input mono" value="${escAttr(skillDraft.badge || '')}" />
         </div>
         <div class="prop-group">
-          <label class="prop-label">副标题说明（可换行）</label>
+          <label class="prop-label">组件总标题 (title)</label>
+          <input id="skn-n-doctitle" type="text" class="field-input" value="${escAttr(skillDraft.title || '')}" />
+        </div>
+        <div class="prop-group">
+          <label class="prop-label">下方描述说明（可换行）</label>
           <textarea id="skn-n-docsub" rows="4" class="field-textarea">${escHtml(skillDraft.subtitle || '')}</textarea>
         </div>
       </div>
@@ -5236,6 +5237,12 @@
         sknSfx.cut();
         sknRefreshCanvasAll();
       });
+    };
+    const gotoMeta = document.getElementById('skn-n-goto-meta');
+    if (gotoMeta) gotoMeta.onclick = () => {
+      hideStudioSkillTooltip(true);
+      skillModalTab = 'preview';
+      renderSkillModalBody(false);
     };
     document.getElementById('skn-n-doctitle').oninput = (e) => { skillDraft.title = e.target.value; markSkillDirty(); };
     document.getElementById('skn-n-docbadge').oninput = (e) => { skillDraft.badge = e.target.value; markSkillDirty(); };
@@ -5693,6 +5700,675 @@
     }
   });
 
+  /* =====================================================================
+     SkillMatrix Header Studio (Badge / Title / Description + 1:1 Live Preview)
+  ===================================================================== */
+  const SKM_BADGE_PRESETS = ['My Skills', 'SKILL MATRIX', 'TECH STACK', 'ABILITY LOG'];
+  let skmDescMode = 'cards'; // 'cards' | 'raw'
+  let skmPreviewWidth = 'desktop'; // 'desktop' | 'narrow'
+  let skmSubItems = [];
+
+  function skmParseSubtitleToItems(raw) {
+    const text = String(raw || '').replace(/\r\n/g, '\n');
+    if (!text.trim()) return [];
+    return text.split('\n').map((line) => {
+      if (line.startsWith('- ')) return { id: smUid('sub'), prefix: '- ', text: line.slice(2) };
+      if (line.startsWith('· ')) return { id: smUid('sub'), prefix: '· ', text: line.slice(2) };
+      if (line.startsWith('• ')) return { id: smUid('sub'), prefix: '· ', text: line.slice(2) };
+      return { id: smUid('sub'), prefix: '', text: line };
+    });
+  }
+
+  function skmSerializeSubtitleItems(items) {
+    return (items || [])
+      .filter((it) => it.text.trim() !== '')
+      .map((it) => `${it.prefix}${it.text}`)
+      .join('\n');
+  }
+
+  function skmAutoSizeTa(ta) {
+    if (!ta) return;
+    ta.style.height = '0px';
+    ta.style.height = `${Math.max(22, ta.scrollHeight)}px`;
+  }
+
+  function skmPrefixMeta(prefix) {
+    if (prefix === '- ') return { glyph: '-', label: '短横线', next: '· ' };
+    if (prefix === '· ') return { glyph: '·', label: '圆点', next: '' };
+    return { glyph: '¶', label: '纯文本', next: '- ' };
+  }
+
+  function renderSkillHeaderStudioTab(wrap) {
+    (skillDraft.skills || []).forEach((sk) => (sk.segments || []).forEach(sknSyncSegDescFromItems));
+    skmSubItems = skmParseSubtitleToItems(skillDraft.subtitle || '');
+
+    const curBadge = (skillDraft.badge || '').trim();
+    const curTitle = (skillDraft.title || '').trim();
+    const curSub = skillDraft.subtitle || '';
+
+    wrap.innerHTML = `
+      <div class="skm-studio">
+        <!-- LEFT: TACTILE CARD HEADER EDITOR -->
+        <section class="skm-editor-pane">
+          <div class="skm-editor-scroll">
+            <div class="skm-intro-banner">
+              <div class="skm-intro-icon">✦</div>
+              <div style="min-width:0;flex:1;">
+                <div class="skm-intro-title">卡片头部精编工作台</div>
+                <div class="skm-intro-desc">修改 <strong>HUD 角标字母</strong>、<strong>主标题</strong> 与 <strong>下方描述</strong>，右侧 1:1 实时同步；点击右侧卡片头部也可直接定位编辑</div>
+              </div>
+            </div>
+
+            <!-- 01. BADGE (MY SKILLS) -->
+            <div class="skm-section-card" data-skm-section="badge">
+              <div class="skm-sec-head">
+                <div class="skm-sec-title-wrap">
+                  <span class="skm-step-num mono">01</span>
+                  <div>
+                    <div class="skm-sec-title">HUD 英文角标字母</div>
+                    <div class="skm-sec-hint">显示在标题左侧的发光徽章，博客展示时自动大写</div>
+                  </div>
+                </div>
+                <span class="skm-mini-hud-pill" id="skm-mini-badge">${escHtml(curBadge || 'SKILL MATRIX')}</span>
+              </div>
+
+              <div class="skm-input-wrap">
+                <input id="skm-in-badge" type="text" class="skm-input mono" value="${escAttr(skillDraft.badge || '')}" placeholder="例如：My Skills 或 SKILL MATRIX" maxlength="36" autocomplete="off" />
+                <button type="button" id="skm-clear-badge" class="skm-in-clear ${curBadge ? '' : 'hidden'}" title="清空角标">✕</button>
+              </div>
+
+              <div class="skm-preset-row">
+                <span class="skm-preset-lbl">快捷预设</span>
+                ${SKM_BADGE_PRESETS.map((p) => `
+                  <button type="button" class="skm-preset-chip mono ${curBadge.toLowerCase() === p.toLowerCase() ? 'is-act' : ''}" data-skm-bpreset="${escAttr(p)}">${escHtml(p.toUpperCase())}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- 02. TITLE -->
+            <div class="skm-section-card" data-skm-section="title">
+              <div class="skm-sec-head">
+                <div class="skm-sec-title-wrap">
+                  <span class="skm-step-num mono">02</span>
+                  <div>
+                    <div class="skm-sec-title">卡片主标题</div>
+                    <div class="skm-sec-hint">紧跟角标右侧的醒目标题，支持中英文</div>
+                  </div>
+                </div>
+                <span class="skm-char-pill mono" id="skm-title-count">${curTitle.length} 字</span>
+              </div>
+
+              <div class="skm-input-wrap">
+                <input id="skm-in-title" type="text" class="skm-input skm-input--title" value="${escAttr(skillDraft.title || '')}" placeholder="例如：自我能力评估" maxlength="60" autocomplete="off" />
+                <button type="button" id="skm-clear-title" class="skm-in-clear ${curTitle ? '' : 'hidden'}" title="清空标题">✕</button>
+              </div>
+            </div>
+
+            <!-- 03. SUBTITLE / DESCRIPTION -->
+            <div class="skm-section-card" data-skm-section="subtitle">
+              <div class="skm-sec-head">
+                <div class="skm-sec-title-wrap">
+                  <span class="skm-step-num mono">03</span>
+                  <div>
+                    <div class="skm-sec-title">下方描述说明</div>
+                    <div class="skm-sec-hint">支持逐条拖拽排序、快捷切换前缀，留空时博客自动隐藏</div>
+                  </div>
+                </div>
+                <div class="skm-mode-switch" role="tablist">
+                  <button type="button" class="skm-mode-btn ${skmDescMode === 'cards' ? 'is-act' : ''}" data-skm-dmode="cards">▤ 条目模式</button>
+                  <button type="button" class="skm-mode-btn ${skmDescMode === 'raw' ? 'is-act' : ''}" data-skm-dmode="raw">¶ 纯文本</button>
+                </div>
+              </div>
+
+              <div id="skm-sub-editor-host"></div>
+
+              <div class="skm-sub-meta-bar">
+                <span class="mono" id="skm-sub-stats"></span>
+                <span class="skm-kbd-hint" id="skm-sub-kbd-hint"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT: 1:1 VIVID LIVE BLOG PREVIEW STAGE -->
+        <section class="skm-preview-pane">
+          <div class="skm-stage-bar">
+            <div class="skm-stage-title">
+              <span class="skm-live-pulse"></span>
+              <span>1:1 实时博客展示预览</span>
+              <span class="skm-stage-sub hide-sm">· 点击卡片头部文字可直接聚焦编辑</span>
+            </div>
+            <div class="skm-stage-actions">
+              <div class="skm-width-toggle">
+                <button type="button" class="skm-wbtn ${skmPreviewWidth === 'desktop' ? 'is-act' : ''}" data-skm-width="desktop" title="桌面宽屏效果">🖥 桌面</button>
+                <button type="button" class="skm-wbtn ${skmPreviewWidth === 'narrow' ? 'is-act' : ''}" data-skm-width="narrow" title="窄屏 / 手机自适应效果">📱 窄屏</button>
+              </div>
+              <button type="button" id="skn-back-canvas" class="skn-btn" style="padding:5px 11px;">← 返回节点画布</button>
+            </div>
+          </div>
+
+          <div class="skm-preview-scroll">
+            <div class="skm-preview-frame ${skmPreviewWidth === 'narrow' ? 'is-narrow' : ''}" id="skm-preview-frame">
+              <div id="skn-preview-host"></div>
+            </div>
+            <div class="skm-preview-foot-tip">
+              <span>💡 悬停任意能力分段可预览流光连线桥与染色图标；点击左侧能力名称可直达对应节点画布</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    /* --- Build & Enhance 1:1 Preview Card --- */
+    const host = document.getElementById('skn-preview-host');
+    const cardEl = createSkillMatrixBlock(JSON.parse(JSON.stringify(skillDraft)));
+    cardEl.querySelector('.embed-badge')?.remove();
+    cardEl.querySelector('.sm-embed-actions')?.remove();
+    const cardInner = cardEl.querySelector('.sm-studio-card');
+    if (cardInner) cardInner.classList.add('skm-live-card');
+    host.appendChild(cardEl);
+
+    const prevHead = cardEl.querySelector('.sm-studio-head');
+    const prevHud = cardEl.querySelector('.sm-studio-hud');
+    const prevTitle = cardEl.querySelector('.sm-studio-title');
+    let prevSub = cardEl.querySelector('.sm-studio-sub');
+    if (!prevSub && prevHead) {
+      prevSub = document.createElement('div');
+      prevSub.className = 'sm-studio-sub';
+      prevHead.appendChild(prevSub);
+    }
+
+    const spotMap = {
+      badge: prevHud,
+      title: prevTitle,
+      subtitle: prevSub,
+    };
+
+    const flashPreviewEl = (el) => {
+      if (!el) return;
+      el.classList.remove('is-pop');
+      void el.offsetWidth;
+      el.classList.add('is-pop');
+    };
+
+    const setSpotlight = (field) => {
+      Object.entries(spotMap).forEach(([k, el]) => {
+        if (el) el.classList.toggle('is-spotlight', k === field);
+      });
+      wrap.querySelectorAll('[data-skm-section]').forEach((sec) => {
+        sec.classList.toggle('is-focused', sec.dataset.skmSection === field);
+      });
+    };
+
+    const syncPreviewHeader = (popField = null) => {
+      const bVal = (skillDraft.badge || '').trim();
+      const tVal = (skillDraft.title || '').trim();
+      const sVal = skillDraft.subtitle || '';
+
+      if (prevHud) {
+        prevHud.textContent = bVal || 'SKILL MATRIX';
+        prevHud.classList.toggle('is-fallback', !bVal);
+      }
+      if (prevTitle) {
+        prevTitle.textContent = tVal || '个人能力成长档案';
+        prevTitle.classList.toggle('is-fallback', !tVal);
+      }
+      if (prevSub) {
+        if (sVal.trim()) {
+          prevSub.textContent = sVal;
+          prevSub.classList.remove('is-empty-placeholder');
+        } else {
+          prevSub.textContent = '＋ 点击添加下方描述说明（留空时博客中自动隐藏）';
+          prevSub.classList.add('is-empty-placeholder');
+        }
+      }
+
+      const miniBadge = document.getElementById('skm-mini-badge');
+      if (miniBadge) miniBadge.textContent = bVal || 'SKILL MATRIX';
+      const titleCnt = document.getElementById('skm-title-count');
+      if (titleCnt) titleCnt.textContent = `${tVal.length} 字`;
+      const clearB = document.getElementById('skm-clear-badge');
+      if (clearB) clearB.classList.toggle('hidden', !bVal);
+      const clearT = document.getElementById('skm-clear-title');
+      if (clearT) clearT.classList.toggle('hidden', !tVal);
+
+      wrap.querySelectorAll('[data-skm-bpreset]').forEach((chip) => {
+        chip.classList.toggle('is-act', bVal.toLowerCase() === chip.dataset.skmBpreset.toLowerCase());
+      });
+
+      const subStats = document.getElementById('skm-sub-stats');
+      if (subStats) {
+        const activeLines = sVal.trim() ? sVal.split('\n').filter((l) => l.trim() !== '').length : 0;
+        subStats.textContent = activeLines ? `共 ${activeLines} 条 · ${sVal.replace(/\n/g, '').length} 字` : '当前为空（博客中不显示描述区）';
+      }
+
+      if (popField && spotMap[popField]) flashPreviewEl(spotMap[popField]);
+    };
+
+    const focusEditorField = (field) => {
+      const sec = wrap.querySelector(`[data-skm-section="${field}"]`);
+      if (sec) {
+        sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        sec.classList.remove('is-flash');
+        void sec.offsetWidth;
+        sec.classList.add('is-flash');
+      }
+      setSpotlight(field);
+      sknSfx.tick();
+
+      if (field === 'badge') {
+        const inp = document.getElementById('skm-in-badge');
+        if (inp) { inp.focus(); inp.select(); }
+      } else if (field === 'title') {
+        const inp = document.getElementById('skm-in-title');
+        if (inp) { inp.focus(); inp.select(); }
+      } else if (field === 'subtitle') {
+        if (skmDescMode === 'raw') {
+          const ta = document.getElementById('skm-sub-raw');
+          if (ta) ta.focus();
+        } else {
+          if (!skmSubItems.length) {
+            const id = smUid('sub');
+            skmSubItems.push({ id, prefix: '- ', text: '' });
+            renderSubEditor(id);
+          } else {
+            const firstTa = wrap.querySelector('.skm-sub-ta');
+            if (firstTa) firstTa.focus();
+          }
+        }
+      }
+    };
+
+    /* Wire clickable hotspots on Preview Card Header */
+    if (prevHud) {
+      prevHud.classList.add('skm-spot-target');
+      prevHud.dataset.skmSpotLabel = '角标';
+      prevHud.title = '点击编辑 HUD 英文角标字母';
+      prevHud.onclick = (e) => { e.stopPropagation(); focusEditorField('badge'); };
+    }
+    if (prevTitle) {
+      prevTitle.classList.add('skm-spot-target');
+      prevTitle.dataset.skmSpotLabel = '主标题';
+      prevTitle.title = '点击编辑卡片主标题';
+      prevTitle.onclick = (e) => { e.stopPropagation(); focusEditorField('title'); };
+    }
+    if (prevSub) {
+      prevSub.classList.add('skm-spot-target', 'skm-spot-target--block');
+      prevSub.dataset.skmSpotLabel = '描述';
+      prevSub.title = '点击编辑下方描述说明';
+      prevSub.onclick = (e) => { e.stopPropagation(); focusEditorField('subtitle'); };
+    }
+
+    /* Wire skill row name click -> jump directly to that skill in Node Canvas */
+    cardEl.querySelectorAll('.sm-studio-row').forEach((rowEl, idx) => {
+      const sk = (skillDraft.skills || [])[idx];
+      const nameCol = rowEl.querySelector('.sm-studio-name-col');
+      if (!sk || !nameCol) return;
+      nameCol.classList.add('skm-row-jump');
+      nameCol.title = `点击前往节点画布编辑「${sk.name}」`;
+      nameCol.onclick = (e) => {
+        e.stopPropagation();
+        hideStudioSkillTooltip(true);
+        skillSelectedId = sk.id;
+        sknSelectedNodes.clear();
+        sknSelectedFrames.clear();
+        skillModalTab = 'skills';
+        sknSfx.tick();
+        renderSkillModalBody(false);
+        requestAnimationFrame(() => sknEnsureLayoutAndFrame());
+      };
+    });
+
+    /* --- Wire Badge & Title Inputs --- */
+    const badgeIn = document.getElementById('skm-in-badge');
+    const titleIn = document.getElementById('skm-in-title');
+
+    badgeIn.onfocus = () => setSpotlight('badge');
+    badgeIn.onblur = () => setSpotlight(null);
+    badgeIn.oninput = () => {
+      skillDraft.badge = badgeIn.value;
+      markSkillDirty();
+      syncPreviewHeader();
+    };
+    document.getElementById('skm-clear-badge').onclick = () => {
+      skillDraft.badge = '';
+      badgeIn.value = '';
+      markSkillDirty();
+      sknSfx.tick();
+      syncPreviewHeader('badge');
+      badgeIn.focus();
+    };
+    wrap.querySelectorAll('[data-skm-bpreset]').forEach((chip) => {
+      chip.onclick = () => {
+        const val = chip.dataset.skmBpreset;
+        skillDraft.badge = val;
+        badgeIn.value = val;
+        markSkillDirty();
+        sknSfx.tick();
+        syncPreviewHeader('badge');
+        badgeIn.focus();
+      };
+    });
+
+    titleIn.onfocus = () => setSpotlight('title');
+    titleIn.onblur = () => setSpotlight(null);
+    titleIn.oninput = () => {
+      skillDraft.title = titleIn.value;
+      markSkillDirty();
+      syncPreviewHeader();
+    };
+    document.getElementById('skm-clear-title').onclick = () => {
+      skillDraft.title = '';
+      titleIn.value = '';
+      markSkillDirty();
+      sknSfx.tick();
+      syncPreviewHeader('title');
+      titleIn.focus();
+    };
+
+    /* --- Wire Subtitle / Description Editor (Cards Mode & Raw Mode) --- */
+    const subHost = document.getElementById('skm-sub-editor-host');
+    const kbdHint = document.getElementById('skm-sub-kbd-hint');
+
+    const renderSubEditor = (focusId = null, caretAtEnd = true) => {
+      if (!subHost) return;
+      if (skmDescMode === 'raw') {
+        if (kbdHint) kbdHint.textContent = 'Enter 直接换行 · 自动实时同步';
+        subHost.innerHTML = `
+          <textarea id="skm-sub-raw" rows="6" class="skm-raw-ta" placeholder="输入说明文字、免责声明或更新频率，支持自由换行...&#10;- 第一条说明&#10;- 第二条说明">${escHtml(skillDraft.subtitle || '')}</textarea>
+          <div class="skm-raw-tools">
+            <button type="button" class="skm-mini-btn" data-skm-rawact="dash">每行加 - </button>
+            <button type="button" class="skm-mini-btn" data-skm-rawact="dot">每行加 · </button>
+            <button type="button" class="skm-mini-btn" data-skm-rawact="clean">清理空行</button>
+          </div>
+        `;
+        const rawTa = document.getElementById('skm-sub-raw');
+        rawTa.onfocus = () => setSpotlight('subtitle');
+        rawTa.onblur = () => setSpotlight(null);
+        rawTa.oninput = () => {
+          skillDraft.subtitle = rawTa.value;
+          skmSubItems = skmParseSubtitleToItems(rawTa.value);
+          markSkillDirty();
+          syncPreviewHeader();
+        };
+        subHost.querySelectorAll('[data-skm-rawact]').forEach((btn) => {
+          btn.onclick = () => {
+            const act = btn.dataset.skmRawact;
+            const lines = String(skillDraft.subtitle || '').replace(/\r\n/g, '\n').split('\n');
+            let nextLines = lines;
+            if (act === 'dash') {
+              nextLines = lines.map((l) => {
+                const t = l.trim();
+                if (!t) return '';
+                return `- ${t.replace(/^[-·•]\s*/, '')}`;
+              });
+            } else if (act === 'dot') {
+              nextLines = lines.map((l) => {
+                const t = l.trim();
+                if (!t) return '';
+                return `· ${t.replace(/^[-·•]\s*/, '')}`;
+              });
+            } else if (act === 'clean') {
+              nextLines = lines.filter((l) => l.trim() !== '');
+            }
+            skillDraft.subtitle = nextLines.join('\n');
+            skmSubItems = skmParseSubtitleToItems(skillDraft.subtitle);
+            rawTa.value = skillDraft.subtitle;
+            markSkillDirty();
+            sknSfx.tick();
+            syncPreviewHeader('subtitle');
+          };
+        });
+        return;
+      }
+
+      /* Structured Cards Mode */
+      if (kbdHint) kbdHint.textContent = '拖 ⠿ 排序 · Enter 下一条 · 点前缀切样式';
+      subHost.innerHTML = `
+        <div class="skm-sub-list" id="skm-sub-list">
+          ${skmSubItems.length ? skmSubItems.map((it) => {
+            const pm = skmPrefixMeta(it.prefix);
+            return `
+              <div class="skm-sub-item" data-skm-item="${escAttr(it.id)}">
+                <span class="skm-sub-drag" data-skm-drag="${escAttr(it.id)}" title="按住上下拖动排序">⠿</span>
+                <button type="button" class="skm-prefix-btn mono ${it.prefix ? 'has-prefix' : ''}" data-skm-pfx="${escAttr(it.id)}" title="当前：${pm.label}（点击切换 - / · / 纯文本）">${escHtml(pm.glyph)}</button>
+                <textarea class="skm-sub-ta" rows="1" data-skm-ta="${escAttr(it.id)}" placeholder="输入一条描述说明...">${escHtml(it.text)}</textarea>
+                <div class="skm-sub-acts">
+                  <button type="button" class="skm-sub-act" data-skm-dup="${escAttr(it.id)}" title="复制一条">⧉</button>
+                  <button type="button" class="skm-sub-act del" data-skm-del="${escAttr(it.id)}" title="删除">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('') : `
+            <div class="skm-sub-empty">
+              <span>暂无描述条目，点击下方按钮添加</span>
+            </div>
+          `}
+        </div>
+        <div class="skm-sub-add-row">
+          <button type="button" id="skm-btn-add-sub" class="skm-add-line-btn">＋ 添加一条描述</button>
+        </div>
+      `;
+
+      const listEl = document.getElementById('skm-sub-list');
+      listEl.querySelectorAll('.skm-sub-ta').forEach((ta) => {
+        skmAutoSizeTa(ta);
+        ta.onfocus = () => {
+          setSpotlight('subtitle');
+          ta.closest('.skm-sub-item')?.classList.add('is-active');
+        };
+        ta.onblur = () => {
+          ta.closest('.skm-sub-item')?.classList.remove('is-active');
+          setSpotlight(null);
+        };
+        ta.oninput = () => {
+          const it = skmSubItems.find((x) => x.id === ta.dataset.skmTa);
+          if (!it) return;
+          it.text = ta.value.replace(/\r?\n/g, ' ');
+          if (ta.value !== it.text) ta.value = it.text;
+          skmAutoSizeTa(ta);
+          skillDraft.subtitle = skmSerializeSubtitleItems(skmSubItems);
+          markSkillDirty();
+          syncPreviewHeader();
+        };
+        ta.onkeydown = (ke) => {
+          if (ke.isComposing) return;
+          const idx = skmSubItems.findIndex((x) => x.id === ta.dataset.skmTa);
+          if (ke.key === 'Enter' && !ke.shiftKey) {
+            ke.preventDefault();
+            const cur = skmSubItems[idx];
+            const nid = smUid('sub');
+            skmSubItems.splice(idx + 1, 0, { id: nid, prefix: cur ? cur.prefix : '- ', text: '' });
+            sknSfx.tick();
+            renderSubEditor(nid);
+          } else if (ke.key === 'Backspace' && ta.value === '' && skmSubItems.length > 1) {
+            ke.preventDefault();
+            const prev = skmSubItems[Math.max(0, idx - 1)];
+            skmSubItems.splice(idx, 1);
+            skillDraft.subtitle = skmSerializeSubtitleItems(skmSubItems);
+            markSkillDirty();
+            sknSfx.cut();
+            syncPreviewHeader('subtitle');
+            renderSubEditor(prev?.id || null, true);
+          }
+        };
+      });
+
+      listEl.querySelectorAll('[data-skm-pfx]').forEach((btn) => {
+        btn.onclick = () => {
+          const it = skmSubItems.find((x) => x.id === btn.dataset.skmPfx);
+          if (!it) return;
+          it.prefix = skmPrefixMeta(it.prefix).next;
+          skillDraft.subtitle = skmSerializeSubtitleItems(skmSubItems);
+          markSkillDirty();
+          sknSfx.tick();
+          syncPreviewHeader('subtitle');
+          renderSubEditor(it.id, true);
+        };
+      });
+
+      listEl.querySelectorAll('[data-skm-dup]').forEach((btn) => {
+        btn.onclick = () => {
+          const idx = skmSubItems.findIndex((x) => x.id === btn.dataset.skmDup);
+          if (idx < 0) return;
+          const src = skmSubItems[idx];
+          const nid = smUid('sub');
+          skmSubItems.splice(idx + 1, 0, { id: nid, prefix: src.prefix, text: src.text });
+          skillDraft.subtitle = skmSerializeSubtitleItems(skmSubItems);
+          markSkillDirty();
+          sknSfx.tick();
+          syncPreviewHeader('subtitle');
+          renderSubEditor(nid, true);
+        };
+      });
+
+      listEl.querySelectorAll('[data-skm-del]').forEach((btn) => {
+        btn.onclick = () => {
+          const idx = skmSubItems.findIndex((x) => x.id === btn.dataset.skmDel);
+          if (idx < 0) return;
+          skmSubItems.splice(idx, 1);
+          skillDraft.subtitle = skmSerializeSubtitleItems(skmSubItems);
+          markSkillDirty();
+          sknSfx.cut();
+          syncPreviewHeader('subtitle');
+          renderSubEditor();
+        };
+      });
+
+      /* Smooth spring pointer drag-to-reorder for description cards */
+      listEl.querySelectorAll('[data-skm-drag]').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const rows = Array.from(listEl.querySelectorAll('.skm-sub-item'));
+          const dragIdx = rows.findIndex((r) => r.dataset.skmItem === handle.dataset.skmDrag);
+          if (dragIdx < 0 || rows.length <= 1) return;
+
+          const dragRow = rows[dragIdx];
+          const rects = rows.map((r) => r.getBoundingClientRect());
+          const origMids = rects.map((rc) => rc.top + rc.height / 2);
+          const firstTop = rects[0].top;
+          const lastBottom = rects[rects.length - 1].bottom;
+          const dragRect = rects[dragIdx];
+          const slotShift = dragRow.offsetHeight + 6;
+          const startY = e.clientY;
+          let targetIdx = dragIdx;
+
+          listEl.classList.add('is-reordering');
+          dragRow.classList.add('is-dragging');
+          setSpotlight('subtitle');
+
+          const onMove = (ev) => {
+            const rawDy = ev.clientY - startY;
+            const clamped = Math.max(firstTop - dragRect.top - 12, Math.min(lastBottom - dragRect.bottom + 12, rawDy));
+            dragRow.style.transform = `translateY(${clamped.toFixed(1)}px) scale(1.015)`;
+
+            let nextIdx = dragIdx;
+            if (ev.clientY > startY) {
+              for (let i = dragIdx + 1; i < rows.length; i++) {
+                if (ev.clientY >= origMids[i]) nextIdx = i;
+              }
+            } else if (ev.clientY < startY) {
+              for (let i = dragIdx - 1; i >= 0; i--) {
+                if (ev.clientY <= origMids[i]) nextIdx = i;
+              }
+            }
+
+            if (nextIdx !== targetIdx) {
+              targetIdx = nextIdx;
+              sknSfx.tick();
+              rows.forEach((r, i) => {
+                if (i === dragIdx) return;
+                if (dragIdx < targetIdx && i > dragIdx && i <= targetIdx) {
+                  r.style.transform = `translateY(${(-slotShift).toFixed(1)}px)`;
+                } else if (dragIdx > targetIdx && i >= targetIdx && i < dragIdx) {
+                  r.style.transform = `translateY(${slotShift.toFixed(1)}px)`;
+                } else {
+                  r.style.transform = '';
+                }
+              });
+            }
+          };
+
+          const finish = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', finish);
+            window.removeEventListener('pointercancel', finish);
+            listEl.classList.remove('is-reordering');
+            dragRow.classList.remove('is-dragging');
+            rows.forEach((r) => { r.style.transform = ''; });
+            setSpotlight(null);
+
+            if (targetIdx !== dragIdx) {
+              const [moved] = skmSubItems.splice(dragIdx, 1);
+              skmSubItems.splice(targetIdx, 0, moved);
+              skillDraft.subtitle = skmSerializeSubtitleItems(skmSubItems);
+              markSkillDirty();
+              sknSfx.link();
+              syncPreviewHeader('subtitle');
+              renderSubEditor();
+            }
+          };
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', finish);
+          window.addEventListener('pointercancel', finish);
+        });
+      });
+
+      document.getElementById('skm-btn-add-sub').onclick = () => {
+        const lastPfx = skmSubItems.length ? skmSubItems[skmSubItems.length - 1].prefix : '- ';
+        const nid = smUid('sub');
+        skmSubItems.push({ id: nid, prefix: lastPfx, text: '' });
+        sknSfx.tick();
+        renderSubEditor(nid);
+      };
+
+      if (focusId) {
+        const targetTa = listEl.querySelector(`[data-skm-ta="${focusId}"]`);
+        if (targetTa) {
+          targetTa.focus();
+          if (caretAtEnd) targetTa.setSelectionRange(targetTa.value.length, targetTa.value.length);
+        }
+      }
+    };
+
+    wrap.querySelectorAll('[data-skm-dmode]').forEach((btn) => {
+      btn.onclick = () => {
+        const nextMode = btn.dataset.skmDmode;
+        if (nextMode === skmDescMode) return;
+        skmDescMode = nextMode;
+        if (skmDescMode === 'cards') {
+          skmSubItems = skmParseSubtitleToItems(skillDraft.subtitle || '');
+        }
+        wrap.querySelectorAll('[data-skm-dmode]').forEach((b) => b.classList.toggle('is-act', b.dataset.skmDmode === skmDescMode));
+        sknSfx.tick();
+        renderSubEditor();
+      };
+    });
+
+    /* --- Wire Preview Width Switcher & Back to Canvas --- */
+    wrap.querySelectorAll('[data-skm-width]').forEach((btn) => {
+      btn.onclick = () => {
+        skmPreviewWidth = btn.dataset.skmWidth;
+        wrap.querySelectorAll('[data-skm-width]').forEach((b) => b.classList.toggle('is-act', b.dataset.skmWidth === skmPreviewWidth));
+        const frame = document.getElementById('skm-preview-frame');
+        if (frame) frame.classList.toggle('is-narrow', skmPreviewWidth === 'narrow');
+        sknSfx.tick();
+      };
+    });
+
+    document.getElementById('skn-back-canvas').onclick = () => {
+      hideStudioSkillTooltip(true);
+      skillModalTab = 'skills';
+      renderSkillModalBody(false);
+      requestAnimationFrame(() => sknEnsureLayoutAndFrame());
+    };
+
+    renderSubEditor();
+    syncPreviewHeader();
+  }
+
   function renderSkillModalBody(preserveScroll = false) {
     const wrap = document.getElementById('skill-modal-body');
     if (!wrap || !skillDraft) return;
@@ -5702,32 +6378,7 @@
     });
 
     if (skillModalTab === 'preview') {
-      (skillDraft.skills || []).forEach((sk) => (sk.segments || []).forEach(sknSyncSegDescFromItems));
-      wrap.innerHTML = `
-        <div class="skn-preview-tab">
-          <div class="skn-preview-inner">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div>
-                <div style="font-size:13.5px;font-weight:700;color:#fff;">✨ 1:1 实际博客展示预览（全部能力维度实时汇总）</div>
-                <div class="text-muted" style="font-size:11.5px;margin-top:2px;">悬停任意能力行的分段查看流光连线桥、反向高亮、· 介绍条目与染色图标；点击段位可固定弹窗</div>
-              </div>
-              <button type="button" id="skn-back-canvas" class="btn-primary-glow">← 返回节点画布继续编辑</button>
-            </div>
-            <div id="skn-preview-host"></div>
-          </div>
-        </div>
-      `;
-      const host = document.getElementById('skn-preview-host');
-      const cardEl = createSkillMatrixBlock(JSON.parse(JSON.stringify(skillDraft)));
-      const badge = cardEl.querySelector('.embed-badge');
-      if (badge) badge.remove();
-      host.appendChild(cardEl);
-      document.getElementById('skn-back-canvas').onclick = () => {
-        hideStudioSkillTooltip(true);
-        skillModalTab = 'skills';
-        renderSkillModalBody(false);
-        requestAnimationFrame(() => sknEnsureLayoutAndFrame());
-      };
+      renderSkillHeaderStudioTab(wrap);
       return;
     }
 
